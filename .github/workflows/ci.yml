@@ -37,7 +37,7 @@ jobs:
     with:
       implicit_provenance_casts: false # TODO
   docs:
-    uses: taiki-e/github-actions/.github/workflows/rust-docs.yml@04a42ca09aaeb9b6c0bce43c23fb9e13eb197d85 # 2026.9.9
+    uses: taiki-e/github-actions/.github/workflows/rust-docs.yml@07c8b42e7ad077d40127201ac62770c6eb31893e # 2026.11.1
 
   # Test crates on their minimum Rust versions and nightly Rust.
   test:
