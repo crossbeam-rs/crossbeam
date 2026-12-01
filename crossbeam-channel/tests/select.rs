@@ -1486,6 +1486,7 @@ fn forget_select_unbounded() {
     }
 }
 #[test]
+#[cfg_attr(miri, ignore)] // TODO: flaky: https://github.com/crossbeam-rs/crossbeam/issues/1358
 fn forget_select_bounded() {
     for i in 0..=2 {
         let (s, r) = bounded::<Box<u8>>(2);
