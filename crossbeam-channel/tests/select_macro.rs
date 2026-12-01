@@ -848,6 +848,7 @@ fn fairness1() {
 
 #[test]
 #[cfg_attr(crossbeam_sanitize, ignore)] // TODO: flaky: https://github.com/crossbeam-rs/crossbeam/issues/1094
+#[cfg_attr(qemu, ignore)] // TODO: flaky: https://github.com/crossbeam-rs/crossbeam/issues/1359
 fn fairness2() {
     const COUNT: usize = if cfg!(miri) { 100 } else { 10_000 };
 

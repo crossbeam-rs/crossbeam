@@ -109,6 +109,10 @@ jobs:
           runner: ${{ matrix.container && 'native' || '' }}
         if: matrix.target != ''
       - run: |
+          echo "RUSTFLAGS=${RUSTFLAGS} --cfg qemu" >>"${GITHUB_ENV}"
+          echo "RUSTDOCFLAGS=${RUSTDOCFLAGS} --cfg qemu" >>"${GITHUB_ENV}"
+        if: matrix.target != '' && !startsWith(matrix.os, 'arm') && !startsWith(matrix.os, 'i686')
+      - run: |
           echo "RUSTFLAGS=${RUSTFLAGS} --cfg gha_macos_runner" >>"${GITHUB_ENV}"
           echo "RUSTDOCFLAGS=${RUSTDOCFLAGS} --cfg gha_macos_runner" >>"${GITHUB_ENV}"
         if: startsWith(matrix.os, 'macos')
