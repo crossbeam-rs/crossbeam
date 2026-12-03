@@ -1,3 +1,7 @@
+//! An unbounded multi-producer multi-consumer queue.
+//!
+//! See [`SegQueue`] for details.
+
 use alloc::{alloc::handle_alloc_error, boxed::Box};
 use core::{
     alloc::Layout,
@@ -5,7 +9,6 @@ use core::{
     fmt,
     marker::PhantomData,
     mem::MaybeUninit,
-    ops::{RangeFull, RangeTo, RangeToInclusive},
     panic::{RefUnwindSafe, UnwindSafe},
     ptr,
     sync::atomic::{self, AtomicPtr, AtomicUsize, Ordering},
@@ -586,7 +589,7 @@ impl<T> SegQueue<T> {
     /// for i in 0..5 { q.push(i); }
     /// q.drain(1..4);
     /// ```
-    pub fn drain<R: DrainRange>(&mut self, range: R) -> Drain<'_, T> {
+    pub fn drain<R: private::DrainRange>(&mut self, range: R) -> Drain<'_, T> {
         Drain {
             queue: self,
             remaining: range.remaining(),
@@ -664,45 +667,40 @@ impl<T> SegQueue<T> {
     }
 }
 
-mod sealed {
+mod private {
     use core::ops::{RangeFull, RangeTo, RangeToInclusive};
 
-    pub trait Sealed {}
-    impl Sealed for RangeFull {}
-    impl Sealed for RangeTo<usize> {}
-    impl Sealed for RangeToInclusive<usize> {}
-}
-
-/// A range accepted by the [`drain`] method on [`SegQueue`]: `..`, `..n`, or
-/// `..=n`.
-///
-/// A multi-consumer queue has no notion of indexed access, so only ranges
-/// starting at the front of the queue can implement this trait. It is sealed
-/// and cannot be implemented outside of this crate.
-///
-/// [`drain`]: SegQueue::drain
-pub trait DrainRange: sealed::Sealed {
-    /// Returns the maximum number of elements to drain (`usize::MAX` for an
-    /// unbounded end).
-    #[doc(hidden)]
-    fn remaining(&self) -> usize;
-}
-
-impl DrainRange for RangeFull {
-    fn remaining(&self) -> usize {
-        usize::MAX
+    /// A range accepted by the [`drain`] method on [`SegQueue`]: `..`, `..n`, or
+    /// `..=n`.
+    ///
+    /// A multi-consumer queue has no notion of indexed access, so only ranges
+    /// starting at the front of the queue can implement this trait. It is sealed
+    /// and cannot be implemented outside of this crate.
+    ///
+    /// [`drain`]: super::SegQueue::drain
+    /// [`SegQueue`]: super::SegQueue
+    pub trait DrainRange {
+        /// Returns the maximum number of elements to drain (`usize::MAX` for an
+        /// unbounded end).
+        fn remaining(&self) -> usize;
     }
-}
 
-impl DrainRange for RangeTo<usize> {
-    fn remaining(&self) -> usize {
-        self.end
+    impl DrainRange for RangeFull {
+        fn remaining(&self) -> usize {
+            usize::MAX
+        }
     }
-}
 
-impl DrainRange for RangeToInclusive<usize> {
-    fn remaining(&self) -> usize {
-        self.end.checked_add(1).expect("end index overflow")
+    impl DrainRange for RangeTo<usize> {
+        fn remaining(&self) -> usize {
+            self.end
+        }
+    }
+
+    impl DrainRange for RangeToInclusive<usize> {
+        fn remaining(&self) -> usize {
+            self.end.checked_add(1).expect("end index overflow")
+        }
     }
 }
 
@@ -815,6 +813,11 @@ impl<T> IntoIterator for SegQueue<T> {
     }
 }
 
+/// An owning iterator for `SegQueue<T>`.
+///
+/// This struct is created by the [`into_iter`] method on [`SegQueue`].
+///
+/// [`into_iter`]: SegQueue::into_iter
 #[derive(Debug)]
 pub struct IntoIter<T> {
     value: SegQueue<T>,

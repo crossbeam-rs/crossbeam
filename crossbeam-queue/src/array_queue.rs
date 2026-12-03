@@ -1,7 +1,11 @@
-//! The implementation is based on Dmitry Vyukov's bounded MPMC queue.
+//! A bounded multi-producer multi-consumer queue.
 //!
-//! Source:
-//!   - <http://www.1024cores.net/home/lock-free-algorithms/queues/bounded-mpmc-queue>
+//! See [`ArrayQueue`] for details.
+
+// The implementation is based on Dmitry Vyukov's bounded MPMC queue.
+//
+// Source:
+//   - <http://www.1024cores.net/home/lock-free-algorithms/queues/bounded-mpmc-queue>
 
 use alloc::boxed::Box;
 use core::{
@@ -603,6 +607,11 @@ impl<T> IntoIterator for ArrayQueue<T> {
     }
 }
 
+/// An owning iterator for `ArrayQueue<T>`.
+///
+/// This struct is created by the [`into_iter`] method on [`ArrayQueue`].
+///
+/// [`into_iter`]: ArrayQueue::into_iter
 #[derive(Debug)]
 pub struct IntoIter<T> {
     value: ArrayQueue<T>,
