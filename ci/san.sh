@@ -14,12 +14,14 @@ rustup component add rust-src
 # `cfg(crossbeam_sanitize)` with `cfg(sanitize = "..")` and remove
 # `--cfg crossbeam_sanitize`.
 cargo clean
-RUSTFLAGS="${RUSTFLAGS:-} -Z sanitizer=address --cfg crossbeam_sanitize" \
+ASAN_OPTIONS="${ASAN_OPTIONS:-} detect_stack_use_after_return=1" \
+    RUSTFLAGS="${RUSTFLAGS:-} -Z sanitizer=address --cfg crossbeam_sanitize" \
     cargo test --all --release --target x86_64-unknown-linux-gnu --tests \
     --exclude benchmarks -- --test-threads=1
 
 cargo clean
-RUSTFLAGS="${RUSTFLAGS:-} -Z sanitizer=address --cfg crossbeam_sanitize" \
+ASAN_OPTIONS="${ASAN_OPTIONS:-} detect_stack_use_after_return=1" \
+    RUSTFLAGS="${RUSTFLAGS:-} -Z sanitizer=address --cfg crossbeam_sanitize" \
     cargo run \
     --release \
     --target x86_64-unknown-linux-gnu \

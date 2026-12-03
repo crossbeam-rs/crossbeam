@@ -31,16 +31,15 @@ concurrency:
 
 jobs:
   # check-external-types:
-  #   uses: taiki-e/github-actions/.github/workflows/rust-check-external-types.yml@8bc74abe5dc8a730ff1d49a7f65246a175cec715 # main
+  #   uses: taiki-e/github-actions/.github/workflows/rust-check-external-types.yml@07c8b42e7ad077d40127201ac62770c6eb31893e # 2026.11.1
   # This branch no longer actively developed. Most commits to this
   # branch are backporting and should not be blocked by clippy.
   # clippy:
-  #   uses: taiki-e/github-actions/.github/workflows/rust-clippy.yml@8bc74abe5dc8a730ff1d49a7f65246a175cec715 # main
+  #   uses: taiki-e/github-actions/.github/workflows/rust-clippy.yml@07c8b42e7ad077d40127201ac62770c6eb31893e # 2026.11.1
   #   with:
-  #     fuzzy_provenance_casts: false # TODO
-  #     lossy_provenance_casts: false # TODO
+  #     implicit_provenance_casts: false # TODO
   docs:
-    uses: taiki-e/github-actions/.github/workflows/rust-docs.yml@8bc74abe5dc8a730ff1d49a7f65246a175cec715 # main
+    uses: taiki-e/github-actions/.github/workflows/rust-docs.yml@07c8b42e7ad077d40127201ac62770c6eb31893e # 2026.11.1
 
   # Test crates on their minimum Rust versions and nightly Rust.
   test:
@@ -72,6 +71,8 @@ jobs:
           - rust: nightly
             os: windows-latest
           - rust: nightly
+            os: windows-11-arm
+          - rust: nightly
             os: ubuntu-latest
             target: i686-unknown-linux-gnu
           - rust: nightly
@@ -94,21 +95,25 @@ jobs:
             target: sparc64-unknown-linux-gnu
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container && fromJSON(format('{{"image":"{0}","options":"--privileged"}}', matrix.container)) || '' }}
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - run: apt-get -o Acquire::Retries=10 -qq update && apt-get -o Acquire::Retries=10 -o Dpkg::Use-Pty=0 install -y --no-install-recommends gcc libc6-dev
         if: matrix.container != ''
       - name: Install Rust
-        uses: taiki-e/install-action@b8cecb83565409bcc297b2df6e77f030b2a468d5 # v2.82.0
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: rust@${{ matrix.rust }}
           fallback: none
-      - uses: taiki-e/setup-cross-toolchain-action@3d9770ce98eb7dbcf378563182a5e8031165f75b # v1.41.0
+      - uses: taiki-e/setup-cross-toolchain-action@12b7ad4acfa95a1476779d6c06699b96ec1691f8 # v1.42.0
         with:
           target: ${{ matrix.target }}
           runner: ${{ matrix.container && 'native' || '' }}
         if: matrix.target != ''
+      - run: |
+          echo "RUSTFLAGS=${RUSTFLAGS} --cfg qemu" >>"${GITHUB_ENV}"
+          echo "RUSTDOCFLAGS=${RUSTDOCFLAGS} --cfg qemu" >>"${GITHUB_ENV}"
+        if: matrix.target != '' && !startsWith(matrix.os, 'arm') && !startsWith(matrix.os, 'i686')
       - run: |
           echo "RUSTFLAGS=${RUSTFLAGS} --cfg gha_macos_runner" >>"${GITHUB_ENV}"
           echo "RUSTDOCFLAGS=${RUSTDOCFLAGS} --cfg gha_macos_runner" >>"${GITHUB_ENV}"
@@ -127,17 +132,17 @@ jobs:
           - msrv
           - nightly
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - name: Install Rust
-        uses: taiki-e/install-action@b8cecb83565409bcc297b2df6e77f030b2a468d5 # v2.82.0
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: rust@${{ matrix.rust }}
           fallback: none
         if: matrix.rust != 'msrv'
       - name: Install cargo-hack
-        uses: taiki-e/install-action@b8cecb83565409bcc297b2df6e77f030b2a468d5 # v2.82.0
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: cargo-hack
           fallback: none
@@ -147,11 +152,11 @@ jobs:
   # Check for duplicate dependencies.
   dependencies:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - name: Install Rust, cargo-hack, and cargo-minimal-versions
-        uses: taiki-e/install-action@b8cecb83565409bcc297b2df6e77f030b2a468d5 # v2.82.0
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: rust@nightly,cargo-hack,cargo-minimal-versions
           fallback: none
@@ -179,7 +184,7 @@ jobs:
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - name: Install Rust
-        uses: taiki-e/install-action@b8cecb83565409bcc297b2df6e77f030b2a468d5 # v2.82.0
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: rust@nightly+miri
           fallback: none
@@ -189,11 +194,11 @@ jobs:
   # Run cargo-careful.
   careful:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - name: Install Rust and cargo-careful
-        uses: taiki-e/install-action@b8cecb83565409bcc297b2df6e77f030b2a468d5 # v2.82.0
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: rust@nightly+rust-src,cargo-careful
           fallback: none
@@ -203,11 +208,11 @@ jobs:
   # Run sanitizers.
   san:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - name: Install Rust
-        uses: taiki-e/install-action@b8cecb83565409bcc297b2df6e77f030b2a468d5 # v2.82.0
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: rust@nightly+rust-src+x86_64-unknown-linux-gnuasan+x86_64-unknown-linux-gnutsan+x86_64-unknown-linux-gnumsan
           fallback: none
@@ -217,11 +222,11 @@ jobs:
   # Run loom tests.
   loom:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - name: Install Rust
-        uses: taiki-e/install-action@b8cecb83565409bcc297b2df6e77f030b2a468d5 # v2.82.0
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: rust@stable
           fallback: none
@@ -232,11 +237,11 @@ jobs:
   # branch are backporting and should not be blocked by clippy.
   # tidy:
   #   runs-on: ubuntu-latest
-  #   timeout-minutes: 60
+  #   timeout-minutes: 30
   #   steps:
   #     - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
   #     - name: Install Rust, shfmt, shellcheck, taplo, and zizmor
-  #       uses: taiki-e/install-action@b8cecb83565409bcc297b2df6e77f030b2a468d5 # v2.82.0
+  #       uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
   #       with:
   #         tool: rust@nightly+rustfmt,shfmt,shellcheck,taplo,zizmor
   #         fallback: none
