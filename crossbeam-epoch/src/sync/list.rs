@@ -490,3 +490,58 @@ mod tests {
         assert!(iter.next().is_none());
     }
 }
+
+#[cfg(all(test, crossbeam_loom))]
+#[test]
+fn unlink_publishes_prior_accesses() {
+    use loom::{
+        sync::{atomic::AtomicBool, Arc},
+        thread,
+    };
+
+    struct Borrowed;
+    impl IsElement<Entry> for Borrowed {
+        fn entry_of(entry: &Entry) -> &Entry {
+            entry
+        }
+        unsafe fn element_of(entry: &Entry) -> &Entry {
+            entry
+        }
+        unsafe fn finalize(_: &Entry, _: &Guard) {}
+    }
+
+    loom::model(|| {
+        let entry = Entry::default();
+        let list = Arc::new(List::<Entry, Borrowed>::new());
+        let accessed = Arc::new(AtomicBool::new(false));
+        let guard = unsafe { unprotected() };
+        unsafe { list.insert(Shared::from(&entry as *const _), guard) };
+
+        let helper = {
+            let list = list.clone();
+            thread::spawn(move || {
+                let guard = unsafe { unprotected() };
+                while list.iter(guard).next().is_some() {
+                    thread::yield_now();
+                }
+            })
+        };
+        let observer = {
+            let list = list.clone();
+            let accessed = accessed.clone();
+            thread::spawn(move || {
+                let guard = unsafe { unprotected() };
+                // Observe the new head without helping unlink the entry ourselves.
+                while !list.iter(guard).curr.is_null() {
+                    thread::yield_now();
+                }
+                assert!(accessed.load(Relaxed));
+            })
+        };
+
+        accessed.store(true, Relaxed);
+        unsafe { entry.delete(guard) };
+        helper.join().unwrap();
+        observer.join().unwrap();
+    });
+}
