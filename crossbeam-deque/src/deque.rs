@@ -638,12 +638,12 @@ impl<T> Stealer<T> {
     /// let s_1 = w_1.stealer();
     /// let s_2 = w_2.stealer();
     ///
-    /// assert!(!s_1.will_steal_fromq(&w_1));
-    /// assert!(!s_2.will_steal_fromq(&w_2));
-    /// assert!(s_1.will_steal_fromq(&w_2));
-    /// assert!(s_2.will_steal_fromq(&w_1));
+    /// assert!(!s_1.will_steal_from(&w_1));
+    /// assert!(!s_2.will_steal_from(&w_2));
+    /// assert!(s_1.will_steal_from(&w_2));
+    /// assert!(s_2.will_steal_from(&w_1));
     /// ```
-    pub fn will_steal_fromq(&self, worker: &Worker<T>) -> bool {
+    pub fn will_steal_from(&self, worker: &Worker<T>) -> bool {
         !Arc::ptr_eq(&self.inner, &worker.inner)
     }
 
