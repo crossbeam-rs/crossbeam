@@ -1154,7 +1154,7 @@ impl<'a> Select<'a> {
     /// let mut sel = Select::new();
     /// assert_eq!(sel.recv(&r1), 0);
     ///
-    /// sel = sel.recycle();
+    /// let mut sel = sel.recycle();
     /// // We are now free to drop these because they're no longer bound by the 'a lifetime
     /// drop((s1, r1));
     ///
