@@ -1,3 +1,8 @@
+# Version 0.9.22
+
+- Fix `Local::pin` to order previous critical section before reclamation on non-x86. (#1355)
+- Release when unlinking a deleted list entry. (#1363)
+
 # Version 0.9.21
 
 - Make `Shared::null` const. (#1227)
