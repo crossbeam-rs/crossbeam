@@ -13,7 +13,7 @@ use core::{
     cell::UnsafeCell,
     mem::MaybeUninit,
     ptr,
-    sync::atomic::{self, Ordering},
+    sync::atomic::{self, AtomicBool, Ordering},
 };
 use std::time::Instant;
 
@@ -103,6 +103,8 @@ pub(crate) struct Channel<T> {
 
     /// Receivers waiting while the channel is empty and not disconnected.
     receivers: SyncWaker,
+
+    all_senders_dropped: AtomicBool,
 }
 
 impl<T> Channel<T> {
@@ -144,6 +146,7 @@ impl<T> Channel<T> {
             tail: CachePadded::new(AtomicIndex::new(tail)),
             senders: SyncWaker::new(),
             receivers: SyncWaker::new(),
+            all_senders_dropped: AtomicBool::new(false),
         }
     }
 
@@ -503,6 +506,7 @@ impl<T> Channel<T> {
     ///
     /// Returns `true` if this call disconnected the channel.
     pub(crate) fn disconnect_senders(&self) -> bool {
+        self.all_senders_dropped.store(true, Ordering::Release);
         let tail = self.tail.fetch_or(self.mark_bit, Ordering::SeqCst);
 
         if tail & self.mark_bit == 0 {
@@ -584,9 +588,13 @@ impl<T> Channel<T> {
             // If the tail equals the head, that means the channel is empty.
             } else if tail == head {
                 return;
-            // Otherwise, a sender is about to write into the slot, so we need
-            // to wait for it to update the stamp.
+            } else if self.all_senders_dropped.load(Ordering::Acquire)
+                && slot.stamp.load(Ordering::Acquire) != head + 1
+            {
+                panic!("dropped `SelectedOperation` without completing the operation");
             } else {
+                // Otherwise, a sender is about to write into the slot, so we need
+                // to wait for it to update the stamp.
                 backoff.snooze();
             }
         }
