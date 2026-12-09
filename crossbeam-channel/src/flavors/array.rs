@@ -546,8 +546,8 @@ impl<T> Channel<T> {
         // Only receivers modify `head`, so since we are the last one,
         // this value will not change and will not be observed (since
         // no new messages can be sent after disconnection).
-        let mut head = self.head.load(Ordering::Relaxed);
         let tail = tail & !self.mark_bit;
+        let mut head = self.head.swap(tail, Ordering::SeqCst);
 
         let backoff = Backoff::new();
         loop {

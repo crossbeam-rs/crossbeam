@@ -235,6 +235,7 @@ fn send_after_disconnect() {
 
     drop(r);
 
+    assert_eq!(s.len(), 0);
     assert_eq!(s.send(4), Err(SendError(4)));
     assert_eq!(s.try_send(5), Err(TrySendError::Disconnected(5)));
     assert_eq!(
@@ -765,5 +766,8 @@ fn drop_unreceived() {
     drop(rx);
     // Messages should be dropped immediately when the last receiver is destroyed.
     assert!(weak.upgrade().is_none());
+    assert_eq!(tx.len(), 0);
+    assert!(tx.is_empty());
+    assert!(!tx.is_full());
     drop(tx);
 }
