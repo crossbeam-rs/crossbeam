@@ -11,7 +11,7 @@
 use alloc::boxed::Box;
 use core::{
     cell::UnsafeCell,
-    mem::MaybeUninit,
+    mem::{self, MaybeUninit},
     ptr,
     sync::atomic::{self, Ordering},
 };
@@ -554,6 +554,9 @@ impl<T> Channel<T> {
         // no new messages can be sent after disconnection).
         let tail = tail & !self.mark_bit;
         let mut head = self.head.swap(tail, Ordering::SeqCst);
+        if !mem::needs_drop::<T>() {
+            return;
+        }
 
         let backoff = Backoff::new();
         loop {
