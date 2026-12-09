@@ -10,7 +10,7 @@
 
 use std::boxed::Box;
 use std::cell::UnsafeCell;
-use std::mem::MaybeUninit;
+use std::mem::{self, MaybeUninit};
 use std::ptr;
 use std::sync::atomic::{self, Ordering};
 use std::time::Instant;
@@ -548,6 +548,9 @@ impl<T> Channel<T> {
         // no new messages can be sent after disconnection).
         let tail = tail & !self.mark_bit;
         let mut head = self.head.swap(tail, Ordering::SeqCst);
+        if !mem::needs_drop::<T>() {
+            return;
+        }
 
         let backoff = Backoff::new();
         loop {
