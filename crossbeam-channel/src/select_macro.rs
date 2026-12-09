@@ -920,8 +920,9 @@ macro_rules! crossbeam_channel_internal {
         ([$i:tt] send($s:ident, $m:expr) -> $res:pat => $body:tt, $($tail:tt)*)
     ) => {{
         if $oper.index() == $i {
-            let _res = $oper.send($s, $m);
+            // End the borrows of the other handles before evaluating the message.
             { $sel };
+            let _res = $oper.send($s, $m);
 
             let $res = _res;
             $body

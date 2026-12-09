@@ -1117,6 +1117,25 @@ fn move_handles() {
 }
 
 #[test]
+fn send_unselected_receiver() {
+    let (s1, r1) = bounded(1);
+    let (s2, r2) = bounded(1);
+
+    select! {
+        send(s1, r2) -> res => res.unwrap(),
+        recv(r2) -> _ => unreachable!(),
+    }
+    let r2 = r1.try_recv().unwrap();
+    select_biased! {
+        recv(r2) -> _ => unreachable!(),
+        send(s1, r2) -> res => res.unwrap(),
+    }
+
+    s2.send(42).unwrap();
+    assert_eq!(r1.try_recv().unwrap().try_recv(), Ok(42));
+}
+
+#[test]
 fn infer_types() {
     let (s, r) = unbounded();
     select! {
