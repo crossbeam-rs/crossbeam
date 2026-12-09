@@ -63,7 +63,7 @@ impl<T> OnceLock<T> {
     {
         let slot = self.value.get();
 
-        self.once.call_once(|| {
+        self.once.call_once_force(|_| {
             let value = f();
             unsafe { slot.write(MaybeUninit::new(value)) }
         });
