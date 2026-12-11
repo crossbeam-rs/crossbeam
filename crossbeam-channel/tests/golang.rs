@@ -806,6 +806,11 @@ mod select3 {
 
     #[test]
     fn main() {
+        // https://github.com/rust-lang/miri/issues/1371
+        if option_env!("MIRI_LEAK_CHECK").is_some() {
+            return;
+        }
+
         const ASYNC: usize = 1; // asynchronous channels
 
         let nilch = nil_chan();
