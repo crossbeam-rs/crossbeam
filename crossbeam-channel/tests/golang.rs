@@ -785,16 +785,10 @@ mod select3 {
         });
         if always {
             // f must still be blocked after a short wait.
-            assert!(
-                r.recv_timeout(ms(200)).is_err(),
-                "function did not block"
-            );
+            assert!(r.recv_timeout(ms(200)).is_err(), "function did not block");
         } else {
             // f must finish promptly.
-            assert!(
-                r.recv_timeout(ms(5000)).is_ok(),
-                "function blocked"
-            );
+            assert!(r.recv_timeout(ms(5000)).is_ok(), "function blocked");
         }
     }
 
@@ -1997,13 +1991,21 @@ mod closedchan {
 
     fn testasync2(c: &dyn ChanOps) {
         // should be able to get the last value via Recv2
-        assert_eq!(c.recv2(), (1, true), "testasync2: Recv2 did not get 1, true");
+        assert_eq!(
+            c.recv2(),
+            (1, true),
+            "testasync2: Recv2 did not get 1, true"
+        );
         test1(c);
     }
 
     fn testasync3(c: &dyn ChanOps) {
         // should be able to get the last value via Nbrecv
-        assert_eq!(c.nbrecv(), (1, true), "testasync3: Nbrecv did not get 1, true");
+        assert_eq!(
+            c.nbrecv(),
+            (1, true),
+            "testasync3: Nbrecv did not get 1, true"
+        );
         test1(c);
     }
 
@@ -2032,11 +2034,10 @@ mod closedchan {
 
     #[test]
     fn main() {
-        let mks: Vec<fn(Chan<i32>) -> Box<dyn ChanOps>> = vec![
-            |c| Box::new(XChan(c)),
-            |c| Box::new(SChan(c)),
-            |c| Box::new(SSChan(c)),
-        ];
+        let mks: Vec<fn(Chan<i32>) -> Box<dyn ChanOps>> =
+            vec![|c| Box::new(XChan(c)), |c| Box::new(SChan(c)), |c| {
+                Box::new(SSChan(c))
+            }];
         let testcloseds: Vec<fn(&dyn ChanOps)> =
             vec![testasync1, testasync2, testasync3, testasync4];
 
