@@ -1,3 +1,7 @@
+# Version 0.8.9
+
+- Optimize buffer loads in `Stealer::steal` and `Stealer::steal_batch*`. (#1328)
+
 # Version 0.8.8
 
 - Improve compatibility with ThreadSanitizer. (#1308)

@@ -1,3 +1,8 @@
+# Version 0.3.15
+
+- Add `SegQueue::drain`. (#1243)
+- Expose `{array_queue,seg_queue}::IntoIter`. (#1373)
+
 # Version 0.3.14
 
 - Use 64-bit index on 32-bit platforms if 64-bit atomic is available. (#1321)
