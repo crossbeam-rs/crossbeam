@@ -765,7 +765,11 @@ impl<'a> Select<'a> {
             .expect("no operation with this index")
             .0;
 
-        self.handles.swap_remove(i);
+        if self.biased {
+            self.handles.remove(i);
+        } else {
+            self.handles.swap_remove(i);
+        }
     }
 
     /// Attempts to select one of the operations without blocking.
