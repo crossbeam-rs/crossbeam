@@ -25,7 +25,7 @@ jobs:
       contents: write # for taiki-e/create-gh-release-action
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
-      - uses: taiki-e/create-gh-release-action@eba8ea96c86cca8a37f1b56e94b4d13301fba651 # v1.11.0
+      - uses: taiki-e/create-gh-release-action@045e5c0ed9c50cc1f96de7e891a09ad3daea245f # v1.12.0
         with:
           prefix: crossbeam(-[a-z]+)?
           changelog: $prefix/CHANGELOG.md
@@ -36,7 +36,7 @@ jobs:
         if: "!startsWith(github.ref_name, 'crossbeam-0')"
       # Since the crossbeam crate is located at the root, we need to handle it differently.
       # TODO: Consider moving crossbeam crate to a subdirectory.
-      - uses: taiki-e/create-gh-release-action@eba8ea96c86cca8a37f1b56e94b4d13301fba651 # v1.11.0
+      - uses: taiki-e/create-gh-release-action@045e5c0ed9c50cc1f96de7e891a09ad3daea245f # v1.12.0
         with:
           prefix: crossbeam(-[a-z]+)?
           changelog: CHANGELOG.md

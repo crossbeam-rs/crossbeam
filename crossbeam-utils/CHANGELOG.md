@@ -1,3 +1,8 @@
+# Version 0.8.24
+
+- Fix `Debug` implementation for `ShardedLock{Read,Write}Guard`. (#1350)
+- Implement `PartialOrd` and `Ord` for `CachePadded`. (#1381)
+
 # Version 0.8.23
 
 - Fix SB violation when `ShardedLockWriteGuard` is leaked. (#1294)

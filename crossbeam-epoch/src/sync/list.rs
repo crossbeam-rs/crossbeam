@@ -4,7 +4,7 @@
 //! 2002.  <http://dl.acm.org/citation.cfm?id=564870.564881>
 
 use core::marker::PhantomData;
-use core::sync::atomic::Ordering::{Acquire, Relaxed, Release};
+use core::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
 
 use crate::{unprotected, Atomic, Guard, Shared};
 
@@ -248,9 +248,13 @@ impl<'g, T: 'g, C: IsElement<T>> Iterator for Iter<'g, T, C> {
                 debug_assert!(self.curr.tag() == 0);
 
                 // Try to unlink `curr` from the list, and get the new value of `self.pred`.
+                //
+                // `Release` passes on what we acquired from the deletion mark: a thread that
+                // later reads `self.pred` no longer sees `curr`, but must still be ordered after
+                // all accesses of the thread that deleted it.
                 let succ = match self
                     .pred
-                    .compare_exchange(self.curr, succ, Acquire, Acquire, self.guard)
+                    .compare_exchange(self.curr, succ, AcqRel, Acquire, self.guard)
                 {
                     Ok(_) => {
                         // We succeeded in unlinking `curr`, so we have to schedule
@@ -485,4 +489,59 @@ mod tests {
         let mut iter = l.iter(&guard);
         assert!(iter.next().is_none());
     }
+}
+
+#[cfg(all(test, crossbeam_loom))]
+#[test]
+fn unlink_publishes_prior_accesses() {
+    use loom::{
+        sync::{atomic::AtomicBool, Arc},
+        thread,
+    };
+
+    struct Borrowed;
+    impl IsElement<Entry> for Borrowed {
+        fn entry_of(entry: &Entry) -> &Entry {
+            entry
+        }
+        unsafe fn element_of(entry: &Entry) -> &Entry {
+            entry
+        }
+        unsafe fn finalize(_: &Entry, _: &Guard) {}
+    }
+
+    loom::model(|| {
+        let entry = Entry::default();
+        let list = Arc::new(List::<Entry, Borrowed>::new());
+        let accessed = Arc::new(AtomicBool::new(false));
+        let guard = unsafe { unprotected() };
+        unsafe { list.insert(Shared::from(&entry as *const _), guard) };
+
+        let helper = {
+            let list = list.clone();
+            thread::spawn(move || {
+                let guard = unsafe { unprotected() };
+                while list.iter(guard).next().is_some() {
+                    thread::yield_now();
+                }
+            })
+        };
+        let observer = {
+            let list = list.clone();
+            let accessed = accessed.clone();
+            thread::spawn(move || {
+                let guard = unsafe { unprotected() };
+                // Observe the new head without helping unlink the entry ourselves.
+                while !list.iter(guard).curr.is_null() {
+                    thread::yield_now();
+                }
+                assert!(accessed.load(Relaxed));
+            })
+        };
+
+        accessed.store(true, Relaxed);
+        unsafe { entry.delete(guard) };
+        helper.join().unwrap();
+        observer.join().unwrap();
+    });
 }

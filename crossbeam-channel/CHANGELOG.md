@@ -1,3 +1,12 @@
+# Version 0.5.18
+
+- Fix UB in bounded channel when selected send operation is leaked. (#1121)
+- Drop all messages in bounded channel when the last receiver dropped. (#1121)
+- Avoid panic when re-arming a `tick` channel with a huge duration. (#1329)
+- Stop erasing `Sender`/`Receiver` lifetime to please non-NLL borrowck. (#1353)
+- Add `Select::recycle`. (#1279)
+- Implement `Display` and `Error` for `TryReadyError` and `ReadyTimeoutError`. (#1327)
+
 # Version 0.5.17
 
 - Fix UB in bounded channel when `SelectedOperation` is leaked. (#1295)

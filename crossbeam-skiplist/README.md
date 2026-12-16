@@ -10,7 +10,6 @@ https://crates.io/crates/crossbeam-skiplist)
 https://docs.rs/crossbeam-skiplist)
 [![Rust 1.61+](https://img.shields.io/badge/rust-1.61+-lightgray.svg)](
 https://www.rust-lang.org)
-[![chat](https://img.shields.io/discord/569610676205781012.svg?logo=discord)](https://discord.com/invite/JXYwgWZ)
 
 **Note:** This crate is still a work in progress.
 

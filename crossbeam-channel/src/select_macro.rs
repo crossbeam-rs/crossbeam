@@ -853,15 +853,7 @@ macro_rules! crossbeam_channel_internal {
     ) => {{
         match $r {
             ref _r => {
-                let $var: &$crate::Receiver<_> = unsafe {
-                    let _r: &$crate::Receiver<_> = _r;
-
-                    // Erase the lifetime so that `sel` can be dropped early even without NLL.
-                    unsafe fn unbind<'a, T>(x: &T) -> &'a T {
-                        ::std::mem::transmute(x)
-                    }
-                    unbind(_r)
-                };
+                let $var: &$crate::Receiver<_> = _r;
                 $sel[$i] = ($var, $i, $var as *const $crate::Receiver<_> as *const u8);
 
                 $crate::crossbeam_channel_internal!(
@@ -885,15 +877,7 @@ macro_rules! crossbeam_channel_internal {
     ) => {{
         match $s {
             ref _s => {
-                let $var: &$crate::Sender<_> = unsafe {
-                    let _s: &$crate::Sender<_> = _s;
-
-                    // Erase the lifetime so that `sel` can be dropped early even without NLL.
-                    unsafe fn unbind<'a, T>(x: &T) -> &'a T {
-                        ::std::mem::transmute(x)
-                    }
-                    unbind(_s)
-                };
+                let $var: &$crate::Sender<_> = _s;
                 $sel[$i] = ($var, $i, $var as *const $crate::Sender<_> as *const u8);
 
                 $crate::crossbeam_channel_internal!(
@@ -936,8 +920,9 @@ macro_rules! crossbeam_channel_internal {
         ([$i:tt] send($s:ident, $m:expr) -> $res:pat => $body:tt, $($tail:tt)*)
     ) => {{
         if $oper.index() == $i {
-            let _res = $oper.send($s, $m);
+            // End the borrows of the other handles before evaluating the message.
             { $sel };
+            let _res = $oper.send($s, $m);
 
             let $res = _res;
             $body

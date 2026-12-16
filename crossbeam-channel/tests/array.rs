@@ -1,6 +1,7 @@
 //! Tests for the array channel flavor.
 
 use std::any::Any;
+use std::rc::Rc;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 use std::thread;
@@ -234,6 +235,7 @@ fn send_after_disconnect() {
 
     drop(r);
 
+    assert_eq!(s.len(), 0);
     assert_eq!(s.send(4), Err(SendError(4)));
     assert_eq!(s.try_send(5), Err(TrySendError::Disconnected(5)));
     assert_eq!(
@@ -733,6 +735,10 @@ fn panic_on_drop() {
     assert!(a);
     assert!(b);
 
+    if option_env!("MIRI_LEAK_CHECK").is_some() || option_env!("ASAN_OPTIONS").is_some() {
+        return;
+    }
+
     // panic on drop
     let (s, r) = bounded(2);
     let (mut a, mut b) = (false, false);
@@ -749,4 +755,19 @@ fn panic_on_drop() {
     assert!(a);
     // Elements after the panicked element will leak.
     assert!(!b);
+}
+
+#[test]
+fn drop_unreceived() {
+    let (tx, rx) = bounded::<Rc<()>>(1);
+    let msg = Rc::new(());
+    let weak = Rc::downgrade(&msg);
+    assert!(tx.send(msg).is_ok());
+    drop(rx);
+    // Messages should be dropped immediately when the last receiver is destroyed.
+    assert!(weak.upgrade().is_none());
+    assert_eq!(tx.len(), 0);
+    assert!(tx.is_empty());
+    assert!(!tx.is_full());
+    drop(tx);
 }

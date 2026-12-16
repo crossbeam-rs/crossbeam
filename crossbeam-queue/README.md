@@ -10,7 +10,6 @@ https://crates.io/crates/crossbeam-queue)
 https://docs.rs/crossbeam-queue)
 [![Rust 1.60+](https://img.shields.io/badge/rust-1.60+-lightgray.svg)](
 https://www.rust-lang.org)
-[![chat](https://img.shields.io/discord/569610676205781012.svg?logo=discord)](https://discord.com/invite/JXYwgWZ)
 
 This crate provides concurrent queues that can be shared among threads:
 

@@ -14,6 +14,21 @@ use crate::select::{Operation, SelectHandle, Token};
 /// Result of a receive operation.
 pub(crate) type TickToken = Option<Instant>;
 
+/// Computes the next delivery time, saturating instead of panicking.
+///
+/// `tick()` only rejects durations whose *first* delivery time is unrepresentable, so a
+/// later tick can still overflow. An unrepresentable next tick means "effectively never",
+/// which matches the `None => never()` arm in `tick()`.
+#[inline]
+fn next_delivery(base: Instant, mut dur: Duration) -> Instant {
+    loop {
+        match base.checked_add(dur) {
+            Some(t) => return t,
+            None => dur /= 2,
+        }
+    }
+}
+
 /// Channel that delivers messages periodically.
 pub(crate) struct Channel {
     /// The instant at which the next message will be delivered.
@@ -46,7 +61,7 @@ impl Channel {
 
             if self
                 .delivery_time
-                .compare_exchange(delivery_time, now + self.duration)
+                .compare_exchange(delivery_time, next_delivery(now, self.duration))
                 .is_ok()
             {
                 return Ok(delivery_time);
@@ -72,7 +87,10 @@ impl Channel {
 
             if self
                 .delivery_time
-                .compare_exchange(delivery_time, delivery_time.max(now) + self.duration)
+                .compare_exchange(
+                    delivery_time,
+                    next_delivery(delivery_time.max(now), self.duration),
+                )
                 .is_ok()
             {
                 if now < delivery_time {
