@@ -1486,6 +1486,27 @@ fn forget_select_unbounded() {
     }
 }
 #[test]
+fn forget_select_unbounded_receivers_first() {
+    let (s, r) = unbounded::<Box<u8>>();
+    let s2 = s.clone();
+    let th = thread::spawn(move || {
+        let mut sel = Select::new();
+        sel.send(&s2);
+        let oper = sel.select();
+        mem::forget(oper);
+    });
+    th.join().unwrap();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(50));
+        drop(s);
+    });
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(r)));
+    assert_eq!(
+        *res.unwrap_err().downcast_ref::<&str>().unwrap(),
+        "dropped `SelectedOperation` without completing the operation"
+    );
+}
+#[test]
 #[cfg_attr(miri, ignore)] // TODO: flaky: https://github.com/crossbeam-rs/crossbeam/issues/1358
 fn forget_select_bounded() {
     for i in 0..=2 {
@@ -1506,22 +1527,41 @@ fn forget_select_bounded() {
             drop(r);
         } else if option_env!("MIRI_LEAK_CHECK").is_some() {
             // https://github.com/rust-lang/miri/issues/1371
+            th.join().unwrap();
+            drop(s);
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(r)));
             continue;
         } else {
-            let ready = Arc::new(AtomicBool::new(false));
-            let ready2 = ready.clone();
-            thread::spawn(move || {
-                thread::sleep(Duration::from_millis(50));
-                drop(s);
-                drop(r);
-                // TODO: should not hang
-                ready2.store(true, Ordering::Relaxed);
-            });
             th.join().unwrap();
-            thread::sleep(Duration::from_secs(5));
-            assert!(!ready.load(Ordering::Relaxed));
+            drop(s);
+            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(r)));
+            assert_eq!(
+                *res.unwrap_err().downcast_ref::<&str>().unwrap(),
+                "dropped `SelectedOperation` without completing the operation"
+            );
         }
     }
+}
+#[test]
+fn forget_select_bounded_receivers_first() {
+    let (s, r) = bounded::<Box<u8>>(2);
+    let s2 = s.clone();
+    let th = thread::spawn(move || {
+        let mut sel = Select::new();
+        sel.send(&s2);
+        let oper = sel.select();
+        mem::forget(oper);
+    });
+    th.join().unwrap();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(50));
+        drop(s);
+    });
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(r)));
+    assert_eq!(
+        *res.unwrap_err().downcast_ref::<&str>().unwrap(),
+        "dropped `SelectedOperation` without completing the operation"
+    );
 }
 #[test]
 fn forget_select_zero() {
