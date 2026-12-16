@@ -851,3 +851,34 @@ fn fairness2() {
     })
     .unwrap();
 }
+
+#[test]
+fn biased_remove() {
+    let (s0, r0) = unbounded::<usize>();
+    let (s1, r1) = unbounded::<usize>();
+    let (s2, r2) = unbounded::<usize>();
+    let (s3, r3) = unbounded::<usize>();
+
+    s0.send(0).unwrap();
+    s1.send(1).unwrap();
+    s2.send(2).unwrap();
+    s3.send(3).unwrap();
+
+    let mut sel = Select::new_biased();
+    let oper0 = sel.recv(&r0);
+    let oper1 = sel.recv(&r1);
+    let oper2 = sel.recv(&r2);
+    let oper3 = sel.recv(&r3);
+
+    sel.remove(oper0);
+    assert_eq!(sel.try_ready(), Ok(oper1));
+    assert_eq!(r1.try_recv(), Ok(1));
+
+    sel.remove(oper1);
+    assert_eq!(sel.ready(), oper2);
+    assert_eq!(r2.try_recv(), Ok(2));
+
+    sel.remove(oper2);
+    assert_eq!(sel.ready_timeout(ms(100)), Ok(oper3));
+    assert_eq!(r3.try_recv(), Ok(3));
+}

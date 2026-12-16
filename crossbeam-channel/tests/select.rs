@@ -1538,3 +1538,65 @@ fn forget_select_zero() {
     drop(r);
     th.join().unwrap();
 }
+
+#[test]
+fn biased_remove() {
+    let (s0, r0) = unbounded::<usize>();
+    let (s1, r1) = unbounded::<usize>();
+    let (s2, r2) = unbounded::<usize>();
+    let (s3, r3) = unbounded::<usize>();
+    let (s4, r4) = unbounded::<usize>();
+
+    s0.send(0).unwrap();
+    s1.send(1).unwrap();
+    s2.send(2).unwrap();
+    s3.send(3).unwrap();
+    s4.send(4).unwrap();
+
+    // Removing the first operation must preserve the relative order of remaining operations.
+    let mut sel = Select::new_biased();
+    let oper0 = sel.recv(&r0);
+    let oper1 = sel.recv(&r1);
+    let oper2 = sel.recv(&r2);
+    let oper3 = sel.recv(&r3);
+
+    sel.remove(oper0);
+    let oper = sel.try_select().unwrap();
+    assert_eq!(oper.index(), oper1);
+    assert_eq!(oper.recv(&r1), Ok(1));
+
+    // Adding a new operation after removals must keep all remaining operations ordered by index.
+    let oper4 = sel.recv(&r4);
+    sel.remove(oper1);
+    let oper = sel.select();
+    assert_eq!(oper.index(), oper2);
+    assert_eq!(oper.recv(&r2), Ok(2));
+
+    sel.remove(oper2);
+    let oper = sel.select_timeout(ms(100)).unwrap();
+    assert_eq!(oper.index(), oper3);
+    assert_eq!(oper.recv(&r3), Ok(3));
+
+    sel.remove(oper3);
+    let oper = sel.try_select().unwrap();
+    assert_eq!(oper.index(), oper4);
+    assert_eq!(oper.recv(&r4), Ok(4));
+
+    // Removing a middle operation must not move the last operation ahead of earlier ones.
+    s2.send(20).unwrap();
+    s3.send(30).unwrap();
+
+    let mut sel = Select::new_biased();
+    let _oper0 = sel.recv(&r0);
+    let oper1 = sel.recv(&r1);
+    let oper2 = sel.recv(&r2);
+    let _oper3 = sel.recv(&r3);
+
+    sel.remove(oper1);
+    assert_eq!(r0.try_recv(), Ok(0));
+
+    let mut cloned = sel.clone();
+    let oper = cloned.try_select().unwrap();
+    assert_eq!(oper.index(), oper2);
+    assert_eq!(oper.recv(&r2), Ok(20));
+}
