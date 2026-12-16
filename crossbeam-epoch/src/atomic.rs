@@ -265,13 +265,18 @@ impl<T> Pointable for [MaybeUninit<T>] {
     }
 
     unsafe fn deref<'a>(ptr: usize) -> &'a Self {
-        let array = &*(ptr as *const Array<T>);
-        slice::from_raw_parts(array.elements.as_ptr() as *const _, array.len)
+        let array = ptr as *mut Array<T>;
+        let len = (*array).len;
+        // Use addr_of_mut for stacked borrows: https://github.com/rust-lang/miri/issues/1976
+        let elements = ptr::addr_of_mut!((*array).elements).cast::<MaybeUninit<T>>();
+        slice::from_raw_parts(elements, len)
     }
 
     unsafe fn deref_mut<'a>(ptr: usize) -> &'a mut Self {
-        let array = &*(ptr as *mut Array<T>);
-        slice::from_raw_parts_mut(array.elements.as_ptr() as *mut _, array.len)
+        let array = ptr as *mut Array<T>;
+        let len = (*array).len;
+        let elements = ptr::addr_of_mut!((*array).elements).cast::<MaybeUninit<T>>();
+        slice::from_raw_parts_mut(elements, len)
     }
 
     unsafe fn drop(ptr: usize) {
