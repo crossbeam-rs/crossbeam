@@ -75,6 +75,56 @@
 //! }
 //! ```
 //!
+//! Each worker thread owns its local queue, and calls `find_task` in a loop to get its next task:
+//!
+//! ```
+//! use crossbeam_deque::{Injector, Stealer, Worker};
+//! use std::sync::atomic::{AtomicUsize, Ordering};
+//! use std::{iter, thread};
+//!
+//! # fn find_task<T>(
+//! #     local: &Worker<T>,
+//! #     global: &Injector<T>,
+//! #     stealers: &[Stealer<T>],
+//! # ) -> Option<T> {
+//! #     local.pop().or_else(|| {
+//! #         iter::repeat_with(|| {
+//! #             global.steal_batch_and_pop(local)
+//! #                 .or_else(|| stealers.iter().map(|s| s.steal()).collect())
+//! #         })
+//! #         .find(|s| !s.is_retry())
+//! #         .and_then(|s| s.success())
+//! #     })
+//! # }
+//! // Push all tasks into the global queue. Here, a task is just a number.
+//! let global = Injector::new();
+//! for task in 1..=100 {
+//!     global.push(task);
+//! }
+//!
+//! // Create one local queue per thread, and a list of stealers that all threads share.
+//! let locals: Vec<_> = iter::repeat_with(Worker::new_fifo).take(4).collect();
+//! let stealers: Vec<_> = locals.iter().map(|w| w.stealer()).collect();
+//!
+//! let sum = AtomicUsize::new(0);
+//! thread::scope(|s| {
+//!     for local in locals {
+//!         let (global, stealers, sum) = (&global, &stealers, &sum);
+//!         s.spawn(move || {
+//!             // Run tasks until there are none left.
+//!             while let Some(task) = find_task(&local, global, stealers) {
+//!                 sum.fetch_add(task, Ordering::Relaxed);
+//!             }
+//!         });
+//!     }
+//! });
+//! assert_eq!(sum.into_inner(), 5050);
+//! ```
+//!
+//! In this example a thread can stop as soon as it finds no task, because running a task never
+//! adds new ones. If your tasks can push more tasks, an idle thread has to wait until all running
+//! tasks have finished.
+//!
 //! [`new_fifo()`]: Worker::new_fifo
 //! [`new_lifo()`]: Worker::new_lifo
 //! [`stealer()`]: Worker::stealer
