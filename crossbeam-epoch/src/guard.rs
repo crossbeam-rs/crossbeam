@@ -220,21 +220,12 @@ impl Guard {
     /// The object must not be reachable by other threads anymore, otherwise it might be still in
     /// use when the destructor runs.
     ///
-    /// Apart from that, keep in mind that another thread may execute the destructor, so the object
-    /// must be sendable to other threads.
-    ///
-    /// We intentionally didn't require `T: Send`, because Rust's type systems usually cannot prove
-    /// `T: Send` for typical use cases. For example, consider the following code snippet, which
-    /// exemplifies the typical use case of deferring the deallocation of a shared reference:
-    ///
-    /// ```ignore
-    /// let shared = Owned::new(7i32).into_shared(guard);
-    /// guard.defer_destroy(shared); // `Shared` is not `Send`!
-    /// ```
-    ///
-    /// While `Shared` is not `Send`, it's safe for another thread to call the destructor, because
-    /// it's called only after the grace period and `shared` is no longer shared with other
-    /// threads. But we don't expect type systems to prove this.
+    /// Apart from that, keep in mind that another thread may execute the destructor, so it must be
+    /// sound to drop the object on a thread other than the current one. This always holds if
+    /// `T: Send`. `defer_destroy` doesn't require that bound, so the compiler won't check it: if
+    /// `T` is not `Send`, you have to make sure that dropping this particular object on another
+    /// thread is safe. For example, an object holding an `Rc` whose other clones live on the
+    /// current thread must not be passed here.
     ///
     /// # Examples
     ///
