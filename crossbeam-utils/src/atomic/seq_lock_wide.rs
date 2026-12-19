@@ -40,7 +40,10 @@ impl SeqLock {
         // happens before now; and therefore, (2) if `state_lo` is even, all writes within the
         // critical section of (`state_hi`, `state_lo`) happens before now.
         let state_hi = self.state_hi.load(Ordering::Acquire);
-        let state_lo = self.state_lo.load(Ordering::Acquire);
+        // An RMW reads from the latest modification in the modification order. This ensures that
+        // a writer which ran concurrently with the optimistic read cannot be missed by a stale
+        // load here.
+        let state_lo = self.state_lo.fetch_add(0, Ordering::Acquire);
         if state_lo == 1 {
             None
         } else {
@@ -153,5 +156,13 @@ mod tests {
         }
         let after = LK.optimistic_read().unwrap();
         assert_eq!(before, after, "aborted write does not update the stamp");
+    }
+
+    #[test]
+    fn test_validate_read_rejects_completed_write() {
+        static LK: SeqLock = SeqLock::new();
+        let before = LK.optimistic_read().unwrap();
+        drop(LK.write());
+        assert!(!LK.validate_read(before));
     }
 }

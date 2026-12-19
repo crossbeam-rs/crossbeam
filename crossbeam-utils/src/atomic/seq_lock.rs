@@ -37,7 +37,10 @@ impl SeqLock {
     #[inline]
     pub(crate) fn validate_read(&self, stamp: usize) -> bool {
         atomic::fence(Ordering::Acquire);
-        self.state.load(Ordering::Relaxed) == stamp
+        // An RMW reads from the latest modification in the modification order. This ensures that
+        // a writer which ran concurrently with the optimistic read cannot be missed by a stale
+        // load here.
+        self.state.fetch_add(0, Ordering::Acquire) == stamp
     }
 
     /// Grabs the lock for writing.
@@ -106,5 +109,13 @@ mod tests {
         }
         let after = LK.optimistic_read().unwrap();
         assert_eq!(before, after, "aborted write does not update the stamp");
+    }
+
+    #[test]
+    fn test_validate_read_rejects_completed_write() {
+        static LK: SeqLock = SeqLock::new();
+        let before = LK.optimistic_read().unwrap();
+        drop(LK.write());
+        assert!(!LK.validate_read(before));
     }
 }
