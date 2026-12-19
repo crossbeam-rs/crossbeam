@@ -768,7 +768,216 @@ mod select2 {
 
 // https://github.com/golang/go/blob/HEAD/test/chan/select3.go
 mod select3 {
-    // TODO
+    use super::*;
+
+    // Calls f and verifies that f always/never panics depending on signal.
+    fn test_panic<F: FnOnce()>(always: bool, f: F) {
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).is_err();
+        assert_eq!(panicked, always, "panic expectation failed");
+    }
+
+    // Calls f and empirically verifies that f always/never blocks depending on signal.
+    fn test_block<F: FnOnce() + Send + 'static>(always: bool, f: F) {
+        let (s, r) = bounded::<()>(0);
+        thread::spawn(move || {
+            f();
+            let _ = s.send(());
+        });
+        if always {
+            // f must still be blocked after a short wait.
+            assert!(r.recv_timeout(ms(200)).is_err(), "function did not block");
+        } else {
+            // f must finish promptly.
+            assert!(r.recv_timeout(ms(5000)).is_ok(), "function blocked");
+        }
+    }
+
+    fn unreachable() -> ! {
+        panic!("control flow shouldn't reach here")
+    }
+
+    // A nil channel: sending and receiving block forever.
+    fn nil_chan() -> Chan<i32> {
+        let c = make::<i32>(0);
+        c.close_s();
+        c.close_r();
+        c
+    }
+
+    #[test]
+    fn main() {
+        // https://github.com/rust-lang/miri/issues/1371
+        if option_env!("MIRI_LEAK_CHECK").is_some() {
+            return;
+        }
+
+        const ASYNC: usize = 1; // asynchronous channels
+
+        let nilch = nil_chan();
+        let closedch = make::<i32>(0);
+        closedch.close_s();
+
+        // sending/receiving from a nil channel blocks
+        let c = nilch.clone();
+        test_block(true, move || {
+            let _ = c.tx().send(7);
+        });
+        let c = nilch.clone();
+        test_block(true, move || {
+            let _ = c.rx().recv();
+        });
+
+        // sending/receiving from a nil channel inside a select is never selected
+        let c = nilch.clone();
+        test_panic(false, move || {
+            select! {
+                send(c.tx(), 7) -> _ => unreachable(),
+                default => {}
+            }
+        });
+        let c = nilch.clone();
+        test_panic(false, move || {
+            select! {
+                recv(c.rx()) -> _ => unreachable(),
+                default => {}
+            }
+        });
+
+        // sending to an async channel with free buffer space never blocks
+        test_block(false, || {
+            let ch = make::<i32>(ASYNC);
+            ch.send(7);
+        });
+
+        // receiving from a closed channel never blocks
+        let c = closedch.clone();
+        test_block(false, move || {
+            for _ in 0..10 {
+                // Go yields the zero value; crossbeam yields None.
+                assert_eq!(c.recv(), None);
+                assert_eq!(c.recv(), None);
+            }
+        });
+
+        // sending to a closed channel panics.
+        // (Guarded check: Chan::send panics while holding its lock.)
+        let c = closedch.clone();
+        test_panic(true, move || {
+            if !c.has_tx() {
+                panic!("send on closed channel");
+            }
+            c.send(7);
+        });
+
+        // receiving from a non-ready channel always blocks
+        test_block(true, || {
+            let ch = make::<i32>(0);
+            let _ = ch.recv();
+        });
+
+        // empty selects always block
+        // (crossbeam panics on a Select with no operations, so select on a
+        // never-ready receiver is the equivalent blocking form.)
+        test_block(true, || {
+            select! {
+                recv(never::<i32>()) -> _ => unreachable(),
+            }
+        });
+
+        // selects with only nil channels always block
+        let c = nilch.clone();
+        test_block(true, move || {
+            select! {
+                recv(c.rx()) -> _ => unreachable(),
+            }
+        });
+        let c = nilch.clone();
+        test_block(true, move || {
+            select! {
+                send(c.tx(), 7) -> _ => unreachable(),
+            }
+        });
+        let c = nilch.clone();
+        test_block(true, move || {
+            select! {
+                recv(c.rx()) -> _ => unreachable(),
+                send(c.tx(), 7) -> _ => unreachable(),
+            }
+        });
+
+        // selects with non-ready non-nil channels always block
+        test_block(true, || {
+            let ch = make::<i32>(0);
+            select! {
+                recv(ch.rx()) -> _ => unreachable(),
+            }
+        });
+
+        // selects with default cases don't block
+        test_block(false, || {
+            select! {
+                default => {}
+            }
+        });
+        let c = nilch.clone();
+        test_block(false, move || {
+            select! {
+                recv(c.rx()) -> _ => unreachable(),
+                default => {}
+            }
+        });
+        let c = nilch.clone();
+        test_block(false, move || {
+            select! {
+                send(c.tx(), 7) -> _ => unreachable(),
+                default => {}
+            }
+        });
+
+        // selects with ready channels don't block
+        test_block(false, || {
+            let ch = make::<i32>(ASYNC);
+            select! {
+                send(ch.tx(), 7) -> res => assert!(res.is_ok()),
+                default => unreachable(),
+            }
+        });
+        test_block(false, || {
+            let ch = make::<i32>(ASYNC);
+            ch.send(7);
+            select! {
+                recv(ch.rx()) -> res => assert_eq!(res, Ok(7)),
+                default => unreachable(),
+            }
+        });
+
+        // selects with closed channels behave like ordinary operations
+        let c = closedch.clone();
+        test_block(false, move || {
+            select! {
+                recv(c.rx()) -> res => assert!(res.is_err()),
+            }
+        });
+        // sending to a closed channel in a select: Go panics; crossbeam
+        // reports the disconnection as an error instead.
+        test_block(false, || {
+            // Fully disconnected channel: select-send reports the error.
+            let (tx, rx) = bounded::<i32>(0);
+            drop(rx);
+            select! {
+                send(tx, 7) -> res => assert!(res.is_err()),
+            }
+        });
+
+        // select should not get confused if it sees itself
+        test_block(true, || {
+            let c = make::<i32>(0);
+            select! {
+                send(c.tx(), 1) -> _ => {}
+                recv(c.rx()) -> _ => {}
+            }
+        });
+    }
 }
 
 // https://github.com/golang/go/blob/HEAD/test/chan/select4.go
@@ -1540,7 +1749,328 @@ mod chan_test {
 
 // https://github.com/golang/go/blob/HEAD/test/closedchan.go
 mod closedchan {
-    // TODO
+    use super::*;
+
+    // Test close(c), receive of closed channel. Go's zero value on a closed
+    // channel corresponds to None / Err here; sending on a closed channel
+    // panics in Go and is turned into a panic here as well.
+
+    trait ChanOps {
+        fn send(&self, x: i32);
+        fn nbsend(&self, x: i32) -> bool;
+        fn recv(&self) -> i32;
+        fn nbrecv(&self) -> (i32, bool);
+        fn recv2(&self) -> (i32, bool);
+        fn nbrecv2(&self) -> (i32, bool, bool);
+        fn close(&self);
+    }
+
+    // direct channel operations when possible
+    struct XChan(Chan<i32>);
+
+    impl ChanOps for XChan {
+        fn send(&self, x: i32) {
+            // Panics if the channel is closed, like Go. (Guard first:
+            // Chan::send panics while holding its lock, poisoning it.)
+            if !self.0.has_tx() {
+                panic!("send on closed channel");
+            }
+            self.0.send(x);
+        }
+        fn nbsend(&self, x: i32) -> bool {
+            if !self.0.has_tx() {
+                panic!("send on closed channel");
+            }
+            match self.0.tx().try_send(x) {
+                Ok(()) => true,
+                Err(crossbeam_channel::TrySendError::Full(_)) => false,
+                Err(crossbeam_channel::TrySendError::Disconnected(_)) => {
+                    panic!("send on closed channel")
+                }
+            }
+        }
+        fn recv(&self) -> i32 {
+            self.0.recv().unwrap_or(0)
+        }
+        fn nbrecv(&self) -> (i32, bool) {
+            match self.0.rx().try_recv() {
+                Ok(x) => (x, true),
+                Err(crossbeam_channel::TryRecvError::Empty) => (0, false),
+                Err(crossbeam_channel::TryRecvError::Disconnected) => (0, true),
+            }
+        }
+        fn recv2(&self) -> (i32, bool) {
+            match self.0.recv() {
+                Some(x) => (x, true),
+                None => (0, false),
+            }
+        }
+        fn nbrecv2(&self) -> (i32, bool, bool) {
+            match self.0.rx().try_recv() {
+                Ok(x) => (x, true, true),
+                Err(crossbeam_channel::TryRecvError::Empty) => (0, false, false),
+                Err(crossbeam_channel::TryRecvError::Disconnected) => (0, false, true),
+            }
+        }
+        fn close(&self) {
+            self.0.close_s();
+        }
+    }
+
+    // indirect operations via select
+    struct SChan(Chan<i32>);
+
+    impl ChanOps for SChan {
+        fn send(&self, x: i32) {
+            if !self.0.has_tx() {
+                panic!("send on closed channel");
+            }
+            select! {
+                send(self.0.tx(), x) -> res => {
+                    if res.is_err() {
+                        panic!("send on closed channel");
+                    }
+                }
+            }
+        }
+        fn nbsend(&self, x: i32) -> bool {
+            if !self.0.has_tx() {
+                panic!("send on closed channel");
+            }
+            select! {
+                send(self.0.tx(), x) -> res => {
+                    if res.is_err() {
+                        panic!("send on closed channel");
+                    }
+                    true
+                }
+                default => false,
+            }
+        }
+        fn recv(&self) -> i32 {
+            select! {
+                recv(self.0.rx()) -> res => res.unwrap_or(0),
+            }
+        }
+        fn nbrecv(&self) -> (i32, bool) {
+            select! {
+                recv(self.0.rx()) -> res => (res.unwrap_or(0), true),
+                default => (0, false),
+            }
+        }
+        fn recv2(&self) -> (i32, bool) {
+            select! {
+                recv(self.0.rx()) -> res => match res {
+                    Ok(x) => (x, true),
+                    Err(_) => (0, false),
+                },
+            }
+        }
+        fn nbrecv2(&self) -> (i32, bool, bool) {
+            select! {
+                recv(self.0.rx()) -> res => match res {
+                    Ok(x) => (x, true, true),
+                    Err(_) => (0, false, true),
+                },
+                default => (0, false, false),
+            }
+        }
+        fn close(&self) {
+            self.0.close_s();
+        }
+    }
+
+    // indirect operations via larger selects
+    struct SSChan(Chan<i32>);
+
+    impl SSChan {
+        fn dummy(&self) -> Receiver<bool> {
+            never()
+        }
+    }
+
+    impl ChanOps for SSChan {
+        fn send(&self, x: i32) {
+            if !self.0.has_tx() {
+                panic!("send on closed channel");
+            }
+            select! {
+                send(self.0.tx(), x) -> res => {
+                    if res.is_err() {
+                        panic!("send on closed channel");
+                    }
+                }
+                recv(self.dummy()) -> _ => unreachable!(),
+            }
+        }
+        fn nbsend(&self, x: i32) -> bool {
+            if !self.0.has_tx() {
+                panic!("send on closed channel");
+            }
+            select! {
+                recv(self.dummy()) -> _ => unreachable!(),
+                send(self.0.tx(), x) -> res => {
+                    if res.is_err() {
+                        panic!("send on closed channel");
+                    }
+                    true
+                }
+                default => false,
+            }
+        }
+        fn recv(&self) -> i32 {
+            select! {
+                recv(self.dummy()) -> _ => unreachable!(),
+                recv(self.0.rx()) -> res => res.unwrap_or(0),
+            }
+        }
+        fn nbrecv(&self) -> (i32, bool) {
+            select! {
+                recv(self.dummy()) -> _ => unreachable!(),
+                recv(self.0.rx()) -> res => (res.unwrap_or(0), true),
+                default => (0, false),
+            }
+        }
+        fn recv2(&self) -> (i32, bool) {
+            select! {
+                recv(self.dummy()) -> _ => unreachable!(),
+                recv(self.0.rx()) -> res => match res {
+                    Ok(x) => (x, true),
+                    Err(_) => (0, false),
+                },
+            }
+        }
+        fn nbrecv2(&self) -> (i32, bool, bool) {
+            select! {
+                recv(self.dummy()) -> _ => unreachable!(),
+                recv(self.0.rx()) -> res => match res {
+                    Ok(x) => (x, true, true),
+                    Err(_) => (0, false, true),
+                },
+                default => (0, false, false),
+            }
+        }
+        fn close(&self) {
+            self.0.close_s();
+        }
+    }
+
+    fn should_panic<F: FnOnce()>(f: F) {
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).is_err(),
+            "did not panic"
+        );
+    }
+
+    fn test1(c: &dyn ChanOps) {
+        for _ in 0..3 {
+            // recv a close signal (a zero value)
+            assert_eq!(c.recv(), 0, "test1: recv on closed");
+            assert_eq!(c.recv2(), (0, false), "test1: recv2 on closed");
+
+            // should work with select: received a value without blocking,
+            // so selected == true.
+            assert_eq!(c.nbrecv(), (0, true), "test1: recv on closed nb");
+            assert_eq!(c.nbrecv2(), (0, false, true), "test1: recv2 on closed nb");
+        }
+
+        should_panic(|| {
+            c.nbsend(1);
+        });
+
+        // the value should have been discarded.
+        assert_eq!(c.recv(), 0, "test1: recv on closed after send on closed");
+
+        // similarly Send.
+        should_panic(|| {
+            c.send(2);
+        });
+        assert_eq!(c.recv(), 0, "test1: recv on closed after send on closed");
+    }
+
+    fn testasync1(c: &dyn ChanOps) {
+        // should be able to get the last value via Recv
+        assert_eq!(c.recv(), 1, "testasync1: Recv did not get 1");
+        test1(c);
+    }
+
+    fn testasync2(c: &dyn ChanOps) {
+        // should be able to get the last value via Recv2
+        assert_eq!(
+            c.recv2(),
+            (1, true),
+            "testasync2: Recv2 did not get 1, true"
+        );
+        test1(c);
+    }
+
+    fn testasync3(c: &dyn ChanOps) {
+        // should be able to get the last value via Nbrecv
+        assert_eq!(
+            c.nbrecv(),
+            (1, true),
+            "testasync3: Nbrecv did not get 1, true"
+        );
+        test1(c);
+    }
+
+    fn testasync4(c: &dyn ChanOps) {
+        // should be able to get the last value via Nbrecv2
+        assert_eq!(
+            c.nbrecv2(),
+            (1, true, true),
+            "testasync4: Nbrecv2 did not get 1, true, true"
+        );
+        test1(c);
+    }
+
+    fn closedsync() -> Chan<i32> {
+        let c = make::<i32>(0);
+        c.close_s();
+        c
+    }
+
+    fn closedasync() -> Chan<i32> {
+        let c = make::<i32>(2);
+        c.send(1);
+        c.close_s();
+        c
+    }
+
+    #[test]
+    fn main() {
+        let mks: Vec<fn(Chan<i32>) -> Box<dyn ChanOps>> =
+            vec![|c| Box::new(XChan(c)), |c| Box::new(SChan(c)), |c| {
+                Box::new(SSChan(c))
+            }];
+        let testcloseds: Vec<fn(&dyn ChanOps)> =
+            vec![testasync1, testasync2, testasync3, testasync4];
+
+        for mk in &mks {
+            test1(&*mk(closedsync()));
+        }
+
+        for testclosed in &testcloseds {
+            for mk in &mks {
+                testclosed(&*mk(closedasync()));
+            }
+        }
+
+        // closing a nil channel panics
+        let ch = make::<i32>(0);
+        ch.close_s();
+        ch.close_r();
+        should_panic(|| {
+            XChan(ch).close();
+        });
+
+        // closing a closed channel panics
+        let ch = XChan(make::<i32>(0));
+        ch.close();
+        should_panic(|| {
+            ch.close();
+        });
+    }
 }
 
 // https://github.com/golang/go/blob/HEAD/src/runtime/chanbarrier_test.go
