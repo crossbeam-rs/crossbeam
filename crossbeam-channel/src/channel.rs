@@ -669,11 +669,15 @@ impl<T> Sender<T> {
     }
 
     pub(crate) fn addr(&self) -> usize {
-        match &self.flavor {
+        let addr = match &self.flavor {
             SenderFlavor::Array(a) => a.addr(),
             SenderFlavor::List(a) => a.addr(),
             SenderFlavor::Zero(a) => a.addr(),
-        }
+        };
+        // Tag bit 0 to distinguish senders from receivers of the same channel.
+        // `Counter` contains `AtomicUsize`, so its alignment is at least 2 and bit 0 is always 0.
+        debug_assert_eq!(addr & 1, 0);
+        addr | 1
     }
 }
 
@@ -1177,14 +1181,18 @@ impl<T> Receiver<T> {
     }
 
     pub(crate) fn addr(&self) -> usize {
-        match &self.flavor {
+        let addr = match &self.flavor {
             ReceiverFlavor::Array(chan) => chan.addr(),
             ReceiverFlavor::List(chan) => chan.addr(),
             ReceiverFlavor::Zero(chan) => chan.addr(),
             ReceiverFlavor::At(chan) => Arc::as_ptr(chan) as usize,
             ReceiverFlavor::Tick(chan) => Arc::as_ptr(chan) as usize,
             ReceiverFlavor::Never(_chan) => 0,
-        }
+        };
+        // All backing allocations have alignment at least 2 (or 0 for `Never`), so bit 0 is
+        // always 0 and never collides with `Sender::addr`, which sets bit 0.
+        debug_assert_eq!(addr & 1, 0);
+        addr
     }
 }
 
