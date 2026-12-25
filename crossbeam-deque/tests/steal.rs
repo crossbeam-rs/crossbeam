@@ -222,3 +222,37 @@ fn steal_batch_and_pop_injector_lifo() {
     assert_eq!(w2.pop(), Some(2));
     assert_eq!(w2.pop(), Some(3));
 }
+
+#[test]
+#[should_panic(expected = "limit > 0")]
+fn steal_batch_with_limit_zero() {
+    let w = Worker::new_fifo();
+    w.push(1);
+    let _ = w.stealer().steal_batch_with_limit(&Worker::new_fifo(), 0);
+}
+
+#[test]
+#[should_panic(expected = "limit > 0")]
+fn steal_batch_with_limit_and_pop_zero() {
+    let w = Worker::new_fifo();
+    w.push(1);
+    let _ = w
+        .stealer()
+        .steal_batch_with_limit_and_pop(&Worker::new_fifo(), 0);
+}
+
+#[test]
+#[should_panic(expected = "limit > 0")]
+fn steal_batch_with_limit_zero_injector() {
+    let q = Injector::new();
+    q.push(1);
+    let _ = q.steal_batch_with_limit(&Worker::new_fifo(), 0);
+}
+
+#[test]
+#[should_panic(expected = "limit > 0")]
+fn steal_batch_with_limit_and_pop_zero_injector() {
+    let q = Injector::new();
+    q.push(1);
+    let _ = q.steal_batch_with_limit_and_pop(&Worker::new_fifo(), 0);
+}
