@@ -742,10 +742,10 @@ enum ReceiverFlavor<T> {
     /// Zero-capacity channel.
     Zero(counter::Receiver<flavors::zero::Channel<T>>),
 
-    /// The after flavor.
+    /// Created by `after` and `at` only for `Receiver<Instant>`.
     At(Arc<flavors::at::Channel>),
 
-    /// The tick flavor.
+    /// Created by `tick` only for `Receiver<Instant>`.
     Tick(Arc<flavors::tick::Channel>),
 
     /// The never flavor.
@@ -788,6 +788,8 @@ impl<T> Receiver<T> {
             ReceiverFlavor::Zero(chan) => chan.try_recv(),
             ReceiverFlavor::At(chan) => {
                 let msg = chan.try_recv();
+                // SAFETY: The At flavor requires T = Instant, so the two
+                // Result types are identical.
                 unsafe {
                     transmute_copy_by_val::<Result<Instant, TryRecvError>, Result<T, TryRecvError>>(
                         msg,
@@ -796,6 +798,8 @@ impl<T> Receiver<T> {
             }
             ReceiverFlavor::Tick(chan) => {
                 let msg = chan.try_recv();
+                // SAFETY: The Tick flavor requires T = Instant, so the two
+                // Result types are identical.
                 unsafe {
                     transmute_copy_by_val::<Result<Instant, TryRecvError>, Result<T, TryRecvError>>(
                         msg,
@@ -841,6 +845,8 @@ impl<T> Receiver<T> {
             ReceiverFlavor::Zero(chan) => chan.recv(None),
             ReceiverFlavor::At(chan) => {
                 let msg = chan.recv(None);
+                // SAFETY: The At flavor requires T = Instant, so the two
+                // Result types are identical.
                 unsafe {
                     transmute_copy_by_val::<
                         Result<Instant, RecvTimeoutError>,
@@ -850,6 +856,8 @@ impl<T> Receiver<T> {
             }
             ReceiverFlavor::Tick(chan) => {
                 let msg = chan.recv(None);
+                // SAFETY: The Tick flavor requires T = Instant, so the two
+                // Result types are identical.
                 unsafe {
                     transmute_copy_by_val::<
                         Result<Instant, RecvTimeoutError>,
@@ -955,6 +963,8 @@ impl<T> Receiver<T> {
             ReceiverFlavor::Zero(chan) => chan.recv(Some(deadline)),
             ReceiverFlavor::At(chan) => {
                 let msg = chan.recv(Some(deadline));
+                // SAFETY: The At flavor requires T = Instant, so the two
+                // Result types are identical.
                 unsafe {
                     transmute_copy_by_val::<
                         Result<Instant, RecvTimeoutError>,
@@ -964,6 +974,8 @@ impl<T> Receiver<T> {
             }
             ReceiverFlavor::Tick(chan) => {
                 let msg = chan.recv(Some(deadline));
+                // SAFETY: The Tick flavor requires T = Instant, so the two
+                // Result types are identical.
                 unsafe {
                     transmute_copy_by_val::<
                         Result<Instant, RecvTimeoutError>,
@@ -1561,9 +1573,11 @@ pub(crate) unsafe fn read<T>(r: &Receiver<T>, token: &mut Token) -> Result<T, ()
             ReceiverFlavor::List(chan) => chan.read(token),
             ReceiverFlavor::Zero(chan) => chan.read(token),
             ReceiverFlavor::At(chan) => {
+                // SAFETY: The At flavor requires T = Instant.
                 transmute_copy_by_val::<Result<Instant, ()>, Result<T, ()>>(chan.read(token))
             }
             ReceiverFlavor::Tick(chan) => {
+                // SAFETY: The Tick flavor requires T = Instant.
                 transmute_copy_by_val::<Result<Instant, ()>, Result<T, ()>>(chan.read(token))
             }
             ReceiverFlavor::Never(chan) => chan.read(token),
