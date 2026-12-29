@@ -498,7 +498,16 @@ pub fn select_timeout<'a>(
 ) -> Result<SelectedOperation<'a>, SelectTimeoutError> {
     match Instant::now().checked_add(timeout) {
         Some(deadline) => select_deadline(handles, deadline, is_biased),
-        None => Ok(select(handles, is_biased)),
+        None => {
+            // Do not call `select()`: that panics on an empty list, while a timed select blocks.
+            let (token, index, addr) = run_select(handles, Timeout::Never, is_biased).unwrap();
+            Ok(SelectedOperation {
+                token,
+                index,
+                addr,
+                _marker: PhantomData,
+            })
+        }
     }
 }
 
@@ -1118,7 +1127,8 @@ impl<'a> Select<'a> {
     pub fn ready_timeout(&mut self, timeout: Duration) -> Result<usize, ReadyTimeoutError> {
         match Instant::now().checked_add(timeout) {
             Some(deadline) => self.ready_deadline(deadline),
-            None => Ok(self.ready()),
+            // Do not call `self.ready()`: that panics on an empty list, while a timed select blocks.
+            None => Ok(run_ready(&mut self.handles, Timeout::Never, self.biased).unwrap()),
         }
     }
 
