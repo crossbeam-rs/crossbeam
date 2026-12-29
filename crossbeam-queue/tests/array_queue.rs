@@ -384,3 +384,23 @@ fn into_iter() {
         assert_eq!(i, j);
     }
 }
+
+#[test]
+fn into_iter_exact_size() {
+    let q = ArrayQueue::new(4);
+    q.push(1).unwrap();
+    q.push(2).unwrap();
+    q.push(3).unwrap();
+    assert_eq!(q.pop(), Some(1));
+
+    let mut iter = q.into_iter();
+    assert_eq!(iter.size_hint(), (2, Some(2)));
+    assert_eq!(iter.len(), 2);
+    assert_eq!(iter.next(), Some(2));
+    assert_eq!(iter.size_hint(), (1, Some(1)));
+    assert_eq!(iter.len(), 1);
+    assert_eq!(iter.next(), Some(3));
+    assert_eq!(iter.size_hint(), (0, Some(0)));
+    assert_eq!(iter.next(), None);
+    assert_eq!(iter.next(), None);
+}

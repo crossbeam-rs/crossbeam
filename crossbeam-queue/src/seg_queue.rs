@@ -7,6 +7,7 @@ use core::{
     alloc::Layout,
     cell::UnsafeCell,
     fmt,
+    iter::FusedIterator,
     marker::PhantomData,
     mem::MaybeUninit,
     panic::{RefUnwindSafe, UnwindSafe},
@@ -740,6 +741,8 @@ impl<T> Iterator for Drain<'_, T> {
 
 impl<T> ExactSizeIterator for Drain<'_, T> {}
 
+impl<T> FusedIterator for Drain<'_, T> {}
+
 impl<T> Drop for Drain<'_, T> {
     fn drop(&mut self) {
         // Remove and drop the elements of the drain range that were not
@@ -864,4 +867,13 @@ impl<T> Iterator for IntoIter<T> {
             Some(item)
         }
     }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.value.len();
+        (len, Some(len))
+    }
 }
+
+impl<T> ExactSizeIterator for IntoIter<T> {}
+
+impl<T> FusedIterator for IntoIter<T> {}
