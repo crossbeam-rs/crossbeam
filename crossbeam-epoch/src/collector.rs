@@ -465,4 +465,15 @@ mod tests {
 
         guard.flush();
     }
+
+    #[test]
+    fn repin_after_with_dropped_handle() {
+        // The temporary `LocalHandle` is dropped at the end of the statement, but the guard
+        // keeps the `Local` alive, so `repin_after` must still work.
+        let mut guard = Collector::new().register().pin();
+        let mut called = false;
+        guard.repin_after(|| called = true);
+        assert!(called);
+        assert!(guard.collector().is_some());
+    }
 }

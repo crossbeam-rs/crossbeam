@@ -518,7 +518,10 @@ impl Local {
     #[inline]
     pub(crate) fn acquire_handle(&self) {
         let handle_count = self.handle_count.get();
-        debug_assert!(handle_count >= 1);
+        // The handle count can be zero here if every `LocalHandle` has been dropped while a
+        // guard is still alive (for example, `Collector::new().register().pin()`), so only
+        // assert that the `Local` is still kept alive by a handle or a guard.
+        debug_assert!(handle_count >= 1 || self.guard_count.get() >= 1);
         self.handle_count.set(handle_count + 1);
     }
 
