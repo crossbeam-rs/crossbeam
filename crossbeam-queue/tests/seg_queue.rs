@@ -567,3 +567,23 @@ fn drain_mem_forget() {
     // 1 from next() + 100 dropped with the queue. Nothing is leaked.
     assert_eq!(DROPS.load(Ordering::SeqCst), 101);
 }
+
+#[test]
+fn into_iter_exact_size() {
+    let q = SegQueue::new();
+    for i in 0..40 {
+        q.push(i);
+    }
+    assert_eq!(q.pop(), Some(0));
+
+    let mut iter = q.into_iter();
+    assert_eq!(iter.size_hint(), (39, Some(39)));
+    assert_eq!(iter.len(), 39);
+    assert_eq!(iter.next(), Some(1));
+    assert_eq!(iter.size_hint(), (38, Some(38)));
+    assert_eq!(iter.len(), 38);
+    assert_eq!(iter.by_ref().count(), 38);
+    assert_eq!(iter.size_hint(), (0, Some(0)));
+    assert_eq!(iter.next(), None);
+    assert_eq!(iter.next(), None);
+}

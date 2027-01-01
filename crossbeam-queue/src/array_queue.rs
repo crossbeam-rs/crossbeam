@@ -11,6 +11,7 @@ use alloc::boxed::Box;
 use core::{
     cell::UnsafeCell,
     fmt,
+    iter::FusedIterator,
     mem::{self, MaybeUninit},
     panic::{RefUnwindSafe, UnwindSafe},
     sync::atomic::{self, Ordering},
@@ -650,4 +651,13 @@ impl<T> Iterator for IntoIter<T> {
             None
         }
     }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.value.len();
+        (len, Some(len))
+    }
 }
+
+impl<T> ExactSizeIterator for IntoIter<T> {}
+
+impl<T> FusedIterator for IntoIter<T> {}
