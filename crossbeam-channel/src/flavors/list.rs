@@ -7,7 +7,7 @@ use core::{
     marker::PhantomData,
     mem::MaybeUninit,
     ptr,
-    sync::atomic::{self, AtomicPtr, AtomicUsize, Ordering},
+    sync::atomic::{self, AtomicBool, AtomicPtr, AtomicUsize, Ordering},
 };
 use std::time::Instant;
 
@@ -197,6 +197,8 @@ pub(crate) struct Channel<T> {
     /// Receivers waiting while the channel is empty and not disconnected.
     receivers: SyncWaker,
 
+    all_senders_dropped: AtomicBool,
+
     /// Indicates that dropping a `Channel<T>` may drop messages of type `T`.
     _marker: PhantomData<T>,
 }
@@ -214,6 +216,7 @@ impl<T> Channel<T> {
                 index: AtomicIndex::new(0),
             }),
             receivers: SyncWaker::new(),
+            all_senders_dropped: AtomicBool::new(false),
             _marker: PhantomData,
         }
     }
@@ -572,6 +575,7 @@ impl<T> Channel<T> {
     ///
     /// Returns `true` if this call disconnected the channel.
     pub(crate) fn disconnect_senders(&self) -> bool {
+        self.all_senders_dropped.store(true, Ordering::Release);
         let tail = self.tail.index.fetch_or(MARK_BIT, Ordering::SeqCst);
 
         if tail & MARK_BIT == 0 {
@@ -643,7 +647,16 @@ impl<T> Channel<T> {
                 if offset < BLOCK_CAP {
                     // Drop the message in the slot.
                     let slot = (*block).slots.get_unchecked(offset);
-                    slot.wait_write();
+                    while slot.state.load(Ordering::Acquire) & WRITE == 0 {
+                        if self.all_senders_dropped.load(Ordering::Acquire)
+                            && slot.state.load(Ordering::Acquire) & WRITE == 0
+                        {
+                            self.head.block.store(block, Ordering::Release);
+                            self.head.index.store(head & !MARK_BIT, Ordering::Release);
+                            panic!("dropped `SelectedOperation` without completing the operation");
+                        }
+                        backoff.snooze();
+                    }
                     (*slot.msg.get()).assume_init_drop();
                 } else {
                     (*block).wait_next();
@@ -688,6 +701,10 @@ impl<T> Drop for Channel<T> {
         let mut head = *self.head.index.get_mut();
         let mut tail = *self.tail.index.get_mut();
         let mut block = *self.head.block.get_mut();
+
+        if block.is_null() {
+            return;
+        }
 
         // Erase the lower bits.
         head &= !((1 << SHIFT) - 1);

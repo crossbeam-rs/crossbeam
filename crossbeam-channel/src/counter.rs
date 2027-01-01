@@ -41,6 +41,21 @@ pub(crate) struct Sender<C> {
     counter: NonNull<Counter<C>>,
 }
 
+struct DestroyOnDrop<C> {
+    counter: NonNull<Counter<C>>,
+}
+
+impl<C> Drop for DestroyOnDrop<C> {
+    fn drop(&mut self) {
+        if unsafe { self.counter.as_ref() }
+            .destroy
+            .swap(true, Ordering::AcqRel)
+        {
+            drop(unsafe { Box::from_raw(self.counter.as_ptr()) });
+        }
+    }
+}
+
 impl<C> Sender<C> {
     /// Returns the internal `Counter`.
     fn counter(&self) -> &Counter<C> {
@@ -68,11 +83,10 @@ impl<C> Sender<C> {
     /// Function `disconnect` will be called if this is the last sender reference.
     pub(crate) unsafe fn release<F: FnOnce(&C) -> bool>(&self, disconnect: F) {
         if self.counter().senders.fetch_sub(1, Ordering::AcqRel) == 1 {
+            let _guard = DestroyOnDrop {
+                counter: self.counter,
+            };
             disconnect(&self.counter().chan);
-
-            if self.counter().destroy.swap(true, Ordering::AcqRel) {
-                drop(unsafe { Box::from_raw(self.counter.as_ptr()) });
-            }
         }
     }
 
@@ -127,11 +141,10 @@ impl<C> Receiver<C> {
     /// Function `disconnect` will be called if this is the last receiver reference.
     pub(crate) unsafe fn release<F: FnOnce(&C) -> bool>(&self, disconnect: F) {
         if self.counter().receivers.fetch_sub(1, Ordering::AcqRel) == 1 {
+            let _guard = DestroyOnDrop {
+                counter: self.counter,
+            };
             disconnect(&self.counter().chan);
-
-            if self.counter().destroy.swap(true, Ordering::AcqRel) {
-                drop(unsafe { Box::from_raw(self.counter.as_ptr()) });
-            }
         }
     }
 
