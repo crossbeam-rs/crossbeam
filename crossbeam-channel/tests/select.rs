@@ -1600,3 +1600,42 @@ fn biased_remove() {
     assert_eq!(oper.index(), oper2);
     assert_eq!(oper.recv(&r2), Ok(20));
 }
+
+#[test]
+fn timeout_overflow_does_not_panic() {
+    // Non-empty Select with overflowing timeout still selects a ready operation.
+    let (s, r) = unbounded();
+    s.send(42).unwrap();
+
+    let mut sel = Select::new();
+    let oper_idx = sel.recv(&r);
+    let idx = sel.ready_timeout(Duration::MAX).unwrap();
+    assert_eq!(idx, oper_idx);
+    let oper = sel.select_timeout(Duration::MAX).unwrap();
+    assert_eq!(oper.index(), oper_idx);
+    assert_eq!(oper.recv(&r), Ok(42));
+
+    // Empty Select with overflowing timeout must block instead of panicking.
+    // https://github.com/rust-lang/miri/issues/1371
+    if option_env!("MIRI_LEAK_CHECK").is_some() {
+        return;
+    }
+
+    let h_select = thread::spawn(|| {
+        let mut sel = Select::new();
+        let _ = sel.select_timeout(Duration::MAX);
+    });
+    let h_ready = thread::spawn(|| {
+        let mut sel = Select::new();
+        let _ = sel.ready_timeout(Duration::MAX);
+    });
+    thread::sleep(ms(150));
+    assert!(
+        !h_select.is_finished(),
+        "select_timeout returned or panicked immediately"
+    );
+    assert!(
+        !h_ready.is_finished(),
+        "ready_timeout returned or panicked immediately"
+    );
+}

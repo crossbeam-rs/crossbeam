@@ -1585,3 +1585,22 @@ fn trailing_comma() {
         default(ms(1000),) => {},
     }
 }
+
+#[test]
+fn default_timeout_overflow_does_not_panic() {
+    // https://github.com/rust-lang/miri/issues/1371
+    if option_env!("MIRI_LEAK_CHECK").is_some() {
+        return;
+    }
+
+    let h = thread::spawn(|| {
+        select! {
+            default(Duration::MAX) => {}
+        }
+    });
+    thread::sleep(ms(150));
+    assert!(
+        !h.is_finished(),
+        "select! default(Duration::MAX) returned or panicked immediately"
+    );
+}
