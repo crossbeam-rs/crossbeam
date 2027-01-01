@@ -946,6 +946,49 @@ fn concurrent_insert_get_same_key() {
     handle.join().unwrap()
 }
 
+#[test]
+fn remove_while_replacing() {
+    use std::{cell::Cell, cmp::Ordering};
+
+    use crossbeam_skiplist::equivalent::{Comparable, Equivalent};
+
+    #[derive(PartialEq, Eq, PartialOrd, Ord)]
+    struct Key(u32);
+
+    // Replaces the entry the first time it is compared with the key. This has the same effect as
+    // another thread calling `insert` after `remove` has found the entry.
+    struct Replace<'a> {
+        map: &'a SkipMap<Key, u32>,
+        replaced: Cell<bool>,
+    }
+
+    impl Equivalent<Replace<'_>> for Key {
+        fn equivalent(&self, _: &Replace<'_>) -> bool {
+            self.0 == 1
+        }
+    }
+
+    impl Comparable<Replace<'_>> for Key {
+        fn compare(&self, key: &Replace<'_>) -> Ordering {
+            if self.0 == 1 && !key.replaced.replace(true) {
+                key.map.insert(Self(1), 20);
+            }
+            self.0.cmp(&1)
+        }
+    }
+
+    let map = SkipMap::new();
+    map.insert(Key(1), 10);
+
+    let removed = map.remove(&Replace {
+        map: &map,
+        replaced: Cell::new(false),
+    });
+    assert_eq!(removed.map(|e| *e.value()), Some(20));
+    assert!(map.get(&Key(1)).is_none());
+    assert_eq!(map.len(), 0);
+}
+
 // https://github.com/crossbeam-rs/crossbeam/issues/1178
 #[test]
 fn issue_1178() {

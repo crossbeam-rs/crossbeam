@@ -1327,11 +1327,11 @@ where
                         }
                     }
                     return Some(entry);
-                } else {
-                    // The node has already been marked.
-                    n.decrement(guard);
-                    return None;
                 }
+
+                // The node has already been marked, either by a removal or by an insertion that
+                // replaced it. In the latter case the key is still present, so repeat the search.
+                n.decrement(guard);
             }
         }
     }
