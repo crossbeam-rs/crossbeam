@@ -87,6 +87,47 @@ fn drop_nodes_linked_only_above_level_zero() {
     check_drop(&KEYS, false, true, None);
 }
 
+fn check_into_iter_drop(keys: &[u64], take: Option<usize>) {
+    let drops = counters(keys.len());
+    {
+        let collector = Collector::new();
+        let handle = collector.register();
+        let guard = handle.pin();
+        let list = SkipList::new(collector.clone());
+        for (id, &key) in keys.iter().enumerate() {
+            list.insert(
+                key,
+                Value {
+                    id,
+                    drops: drops.clone(),
+                },
+                &guard,
+            )
+            .release(&guard);
+        }
+        for entry in list.iter(&guard) {
+            let _ = entry.key();
+        }
+        let iter = list.into_iter();
+        let _: Vec<_> = match take {
+            Some(n) => iter.take(n).collect(),
+            None => iter.collect(),
+        };
+    }
+    assert_all_dropped(&drops);
+}
+
+#[test]
+fn into_iter_drops_nodes_linked_only_above_level_zero() {
+    check_into_iter_drop(&KEYS, None);
+}
+
+#[test]
+fn into_iter_drop_drops_nodes_linked_only_above_level_zero() {
+    check_into_iter_drop(&KEYS, Some(1));
+    check_into_iter_drop(&KEYS, Some(7));
+}
+
 #[test]
 fn drop_with_forgotten_entries() {
     check_drop(&[0], false, false, Some(0));

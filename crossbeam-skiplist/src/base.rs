@@ -1,6 +1,6 @@
 //! A lock-free skip list. See [`SkipList`].
 
-use alloc::alloc::handle_alloc_error;
+use alloc::{alloc::handle_alloc_error, collections::BTreeSet};
 use core::{
     alloc::Layout,
     cmp, fmt,
@@ -1471,6 +1471,27 @@ impl<K, V, C> IntoIterator for SkipList<K, V, C> {
 
     fn into_iter(self) -> Self::IntoIter {
         unsafe {
+            // Removed nodes can remain linked above level 0 after their level-0
+            // link is gone. The level-0 chain will never reach them, so collect
+            // them here and finalize whatever the iterator does not consume.
+            let mut orphans = BTreeSet::new();
+            for level in 1..MAX_HEIGHT {
+                let mut node = NodeRef::from_shared(
+                    self.head
+                        .get_level(level)
+                        .load(Ordering::Relaxed, epoch::unprotected()),
+                );
+                while let Some(n) = node {
+                    if n.is_removed() {
+                        orphans.insert(n.ptr);
+                    }
+                    node = NodeRef::from_shared(
+                        n.get_level(level)
+                            .load(Ordering::Relaxed, epoch::unprotected()),
+                    );
+                }
+            }
+
             // Load the front node.
             //
             // Unprotected loads are okay because this function is the only one currently using
@@ -1490,6 +1511,7 @@ impl<K, V, C> IntoIterator for SkipList<K, V, C> {
 
             IntoIter {
                 node: front as *mut Node<K, V>,
+                orphans,
             }
         }
     }
@@ -2281,6 +2303,9 @@ pub struct IntoIter<K, V> {
     ///
     /// All preceding nods have already been destroyed.
     node: *mut Node<K, V>,
+
+    /// Removed nodes that were only linked above level 0.
+    orphans: BTreeSet<NonNull<Node<K, V>>>,
 }
 
 impl<K, V> Drop for IntoIter<K, V> {
@@ -2297,10 +2322,17 @@ impl<K, V> Drop for IntoIter<K, V> {
 
                 // We can safely do this without deferring because references to
                 // keys & values that we give out never outlive the SkipList.
+                self.orphans.remove(&node.ptr);
                 Node::finalize(node.ptr.as_ptr());
 
                 self.node = next.as_raw() as *mut Node<K, V>;
             }
+        }
+
+        // These nodes were removed from level 0 but are still linked above it.
+        // No entry in the iterator refers to them, so finalize them here.
+        for ptr in mem::take(&mut self.orphans) {
+            unsafe { Node::finalize(ptr.as_ptr()) };
         }
     }
 }
@@ -2331,6 +2363,7 @@ impl<K, V> Iterator for IntoIter<K, V> {
                 };
 
                 // Deallocate the current node and move to the next one.
+                self.orphans.remove(&NonNull::new_unchecked(self.node));
                 Node::dealloc(self.node);
                 self.node = next.as_raw() as *mut Node<K, V>;
 
