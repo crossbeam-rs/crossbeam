@@ -215,10 +215,20 @@ impl Guard {
     /// If this method is called from an [`unprotected`] guard, the destructor will simply be
     /// executed immediately.
     ///
+    /// # Panics
+    ///
+    /// Panics if `ptr` is null, but only in debug mode.
+    ///
     /// # Safety
     ///
-    /// The object must not be reachable by other threads anymore, otherwise it might be still in
-    /// use when the destructor runs.
+    /// - `ptr` must be non-null (null panics in debug mode and is undefined behavior in release
+    ///   mode).
+    /// - `ptr` must have been created from [`crate::Owned`] (i.e. via [`Pointable::init`], or
+    ///   [`Box::into_raw`](alloc::boxed::Box::into_raw) for sized `T`) and must not have already
+    ///   been dropped, converted back into an [`crate::Owned`], or passed to `defer_destroy`.
+    /// - The object must not be reachable by other threads anymore, otherwise it might be still in
+    ///   use when the destructor runs. It must also not be accessed by the current thread after
+    ///   the grace period (or immediately, when called on an [`unprotected`] guard).
     ///
     /// Apart from that, keep in mind that another thread may execute the destructor, so the object
     /// must be sendable to other threads.

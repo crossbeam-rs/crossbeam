@@ -755,8 +755,12 @@ impl<T: ?Sized + Pointable> Atomic<T> {
     ///
     /// # Safety
     ///
-    /// This method may be called only if the pointer is valid and nobody else is holding a
-    /// reference to the same object.
+    /// - The pointer must be non-null.
+    /// - The pointer must have been created by [`Owned`] (i.e. via [`Pointable::init`], or
+    ///   [`Box::into_raw`] for sized `T`) and must not have already been dropped or converted
+    ///   back into an [`Owned`].
+    /// - Nobody else may be holding a reference to the same object, and no other [`Atomic`] or
+    ///   [`Shared`] may access, deallocate, or take ownership of it.
     ///
     /// # Examples
     ///
@@ -789,8 +793,11 @@ impl<T: ?Sized + Pointable> Atomic<T> {
     ///
     /// # Safety
     ///
-    /// This method may be called only if the pointer is valid and nobody else is holding a
-    /// reference to the same object, or the pointer is null.
+    /// If the pointer is non-null, the same requirements as for `into_owned` apply: it must have
+    /// been created by [`Owned`] (i.e. via [`Pointable::init`], or [`Box::into_raw`] for sized
+    /// `T`), must not have already been dropped or converted back into an [`Owned`], and nobody
+    /// else may be holding a reference to the same object or access, deallocate, or take
+    /// ownership of it through another [`Atomic`] or [`Shared`].
     ///
     /// # Examples
     ///
@@ -982,12 +989,16 @@ impl<T> Owned<T> {
     ///
     /// # Panics
     ///
-    /// Panics if `raw` is not properly aligned.
+    /// Panics if `raw` is not properly aligned. Also panics if `raw` is null, but only in debug
+    /// mode.
     ///
     /// # Safety
     ///
-    /// The given `raw` should have been derived from `Owned`, and one `raw` should not be converted
-    /// back by `Owned::from_raw()` multiple times.
+    /// - `raw` must be non-null.
+    /// - `raw` must have been allocated via [`Box::into_raw`] (or [`Pointable::init`] / [`Owned`])
+    ///   and must point to a valid, initialized `T` that has not already been dropped.
+    /// - One `raw` must not be converted back into an [`Owned`] (or [`Box`]) multiple times, and
+    ///   no other pointer or reference may access or deallocate it after this call.
     ///
     /// # Examples
     ///
@@ -1421,8 +1432,12 @@ impl<'g, T: ?Sized + Pointable> Shared<'g, T> {
     ///
     /// # Safety
     ///
-    /// This method may be called only if the pointer is valid and nobody else is holding a
-    /// reference to the same object.
+    /// - The pointer must be non-null.
+    /// - The pointer must have been created by [`Owned`] (i.e. via [`Pointable::init`], or
+    ///   [`Box::into_raw`] for sized `T`) and must not have already been dropped or converted
+    ///   back into an [`Owned`].
+    /// - Nobody else may be holding a reference to the same object, and no other [`Atomic`] or
+    ///   [`Shared`] may access, deallocate, or take ownership of it.
     ///
     /// # Examples
     ///
@@ -1446,8 +1461,11 @@ impl<'g, T: ?Sized + Pointable> Shared<'g, T> {
     ///
     /// # Safety
     ///
-    /// This method may be called only if the pointer is valid and nobody else is holding a
-    /// reference to the same object, or if the pointer is null.
+    /// If the pointer is non-null, the same requirements as for `into_owned` apply: it must have
+    /// been created by [`Owned`] (i.e. via [`Pointable::init`], or [`Box::into_raw`] for sized
+    /// `T`), must not have already been dropped or converted back into an [`Owned`], and nobody
+    /// else may be holding a reference to the same object or access, deallocate, or take
+    /// ownership of it through another [`Atomic`] or [`Shared`].
     ///
     /// # Examples
     ///
