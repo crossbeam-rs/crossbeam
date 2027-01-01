@@ -195,6 +195,9 @@ impl Parker {
     /// # Safety
     ///
     /// This method is safe to use only with pointers returned by [`Parker::into_raw`].
+    /// Each such pointer may be passed to this method at most once: it takes ownership
+    /// of the reference count that `into_raw` leaked, so reconstructing a `Parker`
+    /// twice from the same pointer would drop that reference count twice.
     ///
     /// # Examples
     ///
@@ -281,6 +284,9 @@ impl Unparker {
     /// # Safety
     ///
     /// This method is safe to use only with pointers returned by [`Unparker::into_raw`].
+    /// Each such pointer may be passed to this method at most once: it takes ownership
+    /// of the reference count that `into_raw` leaked, so reconstructing an `Unparker`
+    /// twice from the same pointer would drop that reference count twice.
     ///
     /// # Examples
     ///
