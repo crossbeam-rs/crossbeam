@@ -507,9 +507,11 @@ impl Local {
                 // accesses from the previous epoch do not leak into the new one.
                 self.epoch.store(global_epoch, Ordering::Release);
 
-                // However, we don't need a following `SeqCst` fence, because it is safe for memory
-                // accesses from the new epoch to be executed before updating the local epoch. At
-                // worse, other threads will see the new epoch late and delay GC slightly.
+                // As in `pin`, the `SeqCst` fence makes sure that any future loads from `Atomic`s
+                // will not happen before this store. Otherwise, they could return a pointer that
+                // was unlinked before the new epoch, which this guard no longer protects.
+                // See https://github.com/crossbeam-rs/crossbeam/issues/1392.
+                atomic::fence(Ordering::SeqCst);
             }
         }
     }
