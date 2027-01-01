@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crossbeam_channel::{Receiver, Select, TryRecvError, after, bounded, tick, unbounded};
+use crossbeam_channel::{Receiver, Select, TryRecvError, after, bounded, never, tick, unbounded};
 use crossbeam_utils::thread::scope;
 
 fn ms(ms: u64) -> Duration {
@@ -1599,4 +1599,106 @@ fn biased_remove() {
     let oper = cloned.try_select().unwrap();
     assert_eq!(oper.index(), oper2);
     assert_eq!(oper.recv(&r2), Ok(20));
+}
+
+#[test]
+#[should_panic(expected = "passed a receiver that wasn't selected")]
+fn select_send_complete_with_same_channel_recv_bounded() {
+    let (s, r) = bounded::<i32>(1);
+    let mut sel = Select::new();
+    sel.send(&s);
+    let oper = sel.select();
+    let _ = oper.recv(&r);
+}
+
+#[test]
+#[should_panic(expected = "passed a sender that wasn't selected")]
+fn select_recv_complete_with_same_channel_send_bounded() {
+    let (s, r) = bounded::<i32>(1);
+    s.send(1).unwrap();
+    let mut sel = Select::new();
+    sel.recv(&r);
+    let oper = sel.select();
+    let _ = oper.send(&s, 2);
+}
+
+#[test]
+#[should_panic(expected = "passed a receiver that wasn't selected")]
+fn select_send_complete_with_same_channel_recv_unbounded() {
+    // Drop `s` before `r` on unwind so dropping the receiver after an uncompleted
+    // send does not spin in `discard_all_messages`.
+    let (r, s) = {
+        let (s, r) = unbounded::<i32>();
+        (r, s)
+    };
+    let mut sel = Select::new();
+    sel.send(&s);
+    let oper = sel.select();
+    let _ = oper.recv(&r);
+}
+
+#[test]
+#[should_panic(expected = "passed a sender that wasn't selected")]
+fn select_recv_complete_with_same_channel_send_unbounded() {
+    let (s, r) = unbounded::<i32>();
+    s.send(1).unwrap();
+    let mut sel = Select::new();
+    sel.recv(&r);
+    let oper = sel.select();
+    let _ = oper.send(&s, 2);
+}
+
+#[test]
+fn select_complete_with_wrong_handle_does_not_abort() {
+    let (s1, r1) = bounded::<i32>(1);
+    let (_s2, r2) = bounded::<i32>(1);
+    s1.send(1).unwrap();
+
+    let res = std::panic::catch_unwind(|| {
+        let mut sel = Select::new();
+        sel.recv(&r1);
+        let oper = sel.select();
+        let _ = oper.recv(&r2);
+    });
+    assert_eq!(
+        *res.unwrap_err().downcast_ref::<&str>().unwrap(),
+        "passed a receiver that wasn't selected"
+    );
+
+    let (s3, _r3) = bounded::<i32>(1);
+    let (s4, _r4) = bounded::<i32>(1);
+    let res = std::panic::catch_unwind(|| {
+        let mut sel = Select::new();
+        sel.send(&s3);
+        let oper = sel.select();
+        let _ = oper.send(&s4, 2);
+    });
+    assert_eq!(
+        *res.unwrap_err().downcast_ref::<&str>().unwrap(),
+        "passed a sender that wasn't selected"
+    );
+
+    let r_tick = tick(ms(0));
+    let res = std::panic::catch_unwind(|| {
+        let mut sel = Select::new();
+        sel.recv(&r_tick);
+        let oper = sel.select();
+        let _ = oper.recv(&never::<Instant>());
+    });
+    assert_eq!(
+        *res.unwrap_err().downcast_ref::<&str>().unwrap(),
+        "passed a receiver that wasn't selected"
+    );
+
+    let r_at = after(ms(0));
+    let res = std::panic::catch_unwind(|| {
+        let mut sel = Select::new();
+        sel.recv(&r_at);
+        let oper = sel.select();
+        let _ = oper.recv(&never::<Instant>());
+    });
+    assert_eq!(
+        *res.unwrap_err().downcast_ref::<&str>().unwrap(),
+        "passed a receiver that wasn't selected"
+    );
 }

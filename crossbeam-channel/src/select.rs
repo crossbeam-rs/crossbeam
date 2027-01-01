@@ -1323,13 +1323,13 @@ impl SelectedOperation<'_> {
     /// assert_eq!(oper.index(), oper1);
     /// assert_eq!(oper.send(&s, 10), Err(SendError(10)));
     /// ```
-    pub fn send<T>(mut self, s: &Sender<T>, msg: T) -> Result<(), SendError<T>> {
+    pub fn send<T>(self, s: &Sender<T>, msg: T) -> Result<(), SendError<T>> {
+        let mut this = mem::ManuallyDrop::new(self);
         assert!(
-            s.addr() == self.addr,
+            s.addr() == this.addr,
             "passed a sender that wasn't selected",
         );
-        let res = unsafe { channel::write(s, &mut self.token, msg) };
-        mem::forget(self);
+        let res = unsafe { channel::write(s, &mut this.token, msg) };
         res.map_err(SendError)
     }
 
@@ -1357,13 +1357,13 @@ impl SelectedOperation<'_> {
     /// assert_eq!(oper.index(), oper1);
     /// assert_eq!(oper.recv(&r), Err(RecvError));
     /// ```
-    pub fn recv<T>(mut self, r: &Receiver<T>) -> Result<T, RecvError> {
+    pub fn recv<T>(self, r: &Receiver<T>) -> Result<T, RecvError> {
+        let mut this = mem::ManuallyDrop::new(self);
         assert!(
-            r.addr() == self.addr,
+            r.addr() == this.addr,
             "passed a receiver that wasn't selected",
         );
-        let res = unsafe { channel::read(r, &mut self.token) };
-        mem::forget(self);
+        let res = unsafe { channel::read(r, &mut this.token) };
         res.map_err(|_| RecvError)
     }
 }
