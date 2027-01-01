@@ -31,13 +31,13 @@ concurrency:
 
 jobs:
   check-external-types:
-    uses: taiki-e/github-actions/.github/workflows/rust-check-external-types.yml@af422d7af8ef63e0ea0d84510aff17254fef31c2 # 2026.11.23
+    uses: taiki-e/github-actions/.github/workflows/rust-check-external-types.yml@9e77d7572c2db18432be076a61194ff369d781f4 # 2026.12.9
   clippy:
-    uses: taiki-e/github-actions/.github/workflows/rust-clippy.yml@af422d7af8ef63e0ea0d84510aff17254fef31c2 # 2026.11.23
+    uses: taiki-e/github-actions/.github/workflows/rust-clippy.yml@9e77d7572c2db18432be076a61194ff369d781f4 # 2026.12.9
     with:
       implicit_provenance_casts: false # TODO
   docs:
-    uses: taiki-e/github-actions/.github/workflows/rust-docs.yml@af422d7af8ef63e0ea0d84510aff17254fef31c2 # 2026.11.23
+    uses: taiki-e/github-actions/.github/workflows/rust-docs.yml@9e77d7572c2db18432be076a61194ff369d781f4 # 2026.12.9
 
   # Test crates on their minimum Rust versions and nightly Rust.
   test:
