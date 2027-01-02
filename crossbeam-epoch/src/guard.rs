@@ -441,7 +441,9 @@ impl fmt::Debug for Guard {
 /// # Safety
 ///
 /// Loading and dereferencing data from an [`Atomic`] using this guard is safe only if the
-/// [`Atomic`] is not being concurrently modified by other threads.
+/// [`Atomic`] is not being concurrently modified by other threads, and the loaded pointee is not
+/// deallocated or exclusively mutated (including on the current thread) while any resulting
+/// [`Shared`] or reference derived from it is still used.
 ///
 /// # Examples
 ///
