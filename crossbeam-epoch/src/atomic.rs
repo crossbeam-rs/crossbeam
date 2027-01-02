@@ -1301,17 +1301,11 @@ impl<'g, T: ?Sized + Pointable> Shared<'g, T> {
     ///
     /// # Safety
     ///
-    /// Dereferencing a pointer is unsafe because it could be pointing to invalid memory.
-    ///
-    /// Another concern is the possibility of data races due to lack of proper synchronization.
-    /// For example, consider the following scenario:
-    ///
-    /// 1. A thread creates a new object: `a.store(Owned::new(10), Relaxed)`
-    /// 2. Another thread reads it: `*a.load(Relaxed, guard).as_ref().unwrap()`
-    ///
-    /// The problem is that relaxed orderings don't synchronize initialization of the object with
-    /// the read from the second thread. This is a data race. A possible solution would be to use
-    /// `Release` and `Acquire` orderings.
+    /// - The pointer must be non-null, properly aligned, and point to a valid, initialized value
+    ///   of type `T` that remains live for the entire lifetime `'g`.
+    /// - The pointee must not be mutated (except through [`std::cell::UnsafeCell`]) by any thread
+    ///   for the entire lifetime `'g`.
+    /// - Proper synchronization must be used to avoid data races with writes from other threads.
     ///
     /// # Examples
     ///
@@ -1337,12 +1331,13 @@ impl<'g, T: ?Sized + Pointable> Shared<'g, T> {
     ///
     /// # Safety
     ///
-    /// * There is no guarantee that there are no more threads attempting to read/write from/to the
-    ///   actual object at the same time.
-    ///
-    ///   The user must know that there are no concurrent accesses towards the object itself.
-    ///
-    /// * Other than the above, all safety concerns of `deref()` applies here.
+    /// - The pointer must be non-null, properly aligned, and point to a valid, initialized value
+    ///   of type `T` that remains live for the entire lifetime `'g`.
+    /// - The pointer must have writable provenance.
+    /// - No other reads or writes to the pointee will be performed by any thread for the entire
+    ///   lifetime `'g`.
+    /// - Proper synchronization must be used so that any prior accesses on other threads
+    ///   happen-before this call.
     ///
     /// # Examples
     ///
